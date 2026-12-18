@@ -5,6 +5,7 @@ pbr('SparkGold',(1,.75,.35),.4,emis=(1,.66,.24),ei=9000); pbr('SparkWhite',(.9,.
 for n_,t_ in(('NutBlue',(.015,.05,.28)),('NutRed',(.55,.01,.015)),('TrainG',(.01,.22,.08)),('Skin',(.80,.46,.30))): pbr(n_,t_,.34,0,tex='wood_table',scale=9,coat=True); UsdShade.Shader(S.GetPrimAtPath('/World/Looks/%s/S'%n_)).GetInput('bump_factor').Set(.45)   # painted wood
 tmat('Ginger','ginger',(.86,.74,.62),.8,scale=7,bump=1.4); tmat('Icing','lumps',(.93,.92,.90),.42,scale=6,bump=.55); tmat('PengB','lumps',(.018,.022,.032),.55,scale=3.,bump=.9); tmat('PengW','lumps',(.90,.89,.87),.75,scale=3.,bump=.9)
 def lathe(path,P,m,c=(0,0,0),n=28):
+    n=max(n,48)
     P=np.asarray(P,float); a=np.arange(n)*2*math.pi/n; v=[(c[0]+r*math.cos(q),c[1]+r*math.sin(q),c[2]+z) for r,z in P for q in a]; d=np.gradient(P,axis=0); N=[]
     for i in range(len(P)): l=np.hypot(*d[i])+1e-9; N+=[(d[i][1]/l*math.cos(q),d[i][1]/l*math.sin(q),-d[i][0]/l) for q in a]
     return mesh(path,v,[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(len(P)-1) for j in range(n)],m,4,N)
@@ -33,7 +34,7 @@ for k,(x,y) in enumerate(PO):
     one('/World/PoleT%d'%k,'BaubleG',(x,y,z+1.30),.030,20)
     if k: (x0,y0)=PO[k-1]; lights('/World/Party%d'%k,line((x0,y0,G0(x0,y0)+1.24),(x,y,z+1.27),.16,60),.075,.0150,.016)
 # gumdrops edging both sides of the track
-gx_=np.arange(-2.8,3.8,.105); P_=np.array([(x,s*.30,G0(x,s*.30)+.004) for x in gx_ for s in(-1,1)]); gd=lambda m_:(lambda p:(lathe(p,[(1.,0),(1.,.15),(.93,.6),(.74,1.05),(.42,1.3),(1e-3,1.38)],m_,n=20),Sdf.Path(p))[1]); inst('/World/Gum',[gd(q) for q in('GumR','GumG','GumY','GumP','GumB')],P_,(np.arange(len(P_))//2+(np.arange(len(P_))%2)*2)%5,np.full(len(P_),.0165))
+gx_=np.arange(-2.8,3.8,.105); P_=np.array([(x,s*.30,G0(x,s*.30)+.004) for x in gx_ for s in(-1,1)]); gd=lambda m_:(lambda p:(lathe(p,[(max(1e-3,(1-min(1.,(z_/1.38))**2.5)**(1/2.2)),z_) for z_ in 1.38*np.sin(np.linspace(0,math.pi/2,22))],m_),Sdf.Path(p))[1]); inst('/World/Gum',[gd(q) for q in('GumR','GumG','GumY','GumP','GumB')],P_,(np.arange(len(P_))//2+(np.arange(len(P_))%2)*2)%5,np.full(len(P_),.0165))
 # oversized glass ornaments half sunk in the snow
 for k,(x,y,r_,m_) in enumerate(((-.98,-.62,.085,'BaubleR'),(-.82,-.84,.060,'BaubleG'),(-1.55,-.68,.095,'BaubleS'),(-1.40,.66,.085,'BaubleG'),(-1.25,.72,.055,'BaubleR'),(1.36,.66,.080,'BaubleS'),(1.50,.74,.060,'BaubleR'),(2.35,.70,.095,'BaubleR'),(2.52,.62,.060,'BaubleG'),(.30,.66,.060,'BaubleR'),(.38,.73,.048,'BaubleG'))):
     z=G0(x,y)+r_*.82; one('/World/Orn%d'%k,m_,(x,y,z),r_,48); xf('/World/OrnC%d'%k,trs((x,y,z),rz=k*50,ry=24,s=r_)); cyl('/World/OrnC%d/c'%k,(0,0,.95),.20,.22,'Gold'); tube('/World/OrnC%d/r'%k,[(.12*math.cos(q),0,1.27+.12*math.sin(q)) for q in np.linspace(0,2*math.pi,24)],.025,'Gold',8)

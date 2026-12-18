@@ -42,7 +42,7 @@ def main():
     def ball(path,m,seg,bump=0):
         x=np.linspace(0,math.pi,seg//2+1); y=np.arange(seg)*2*math.pi/seg; v=np.array([(math.sin(i)*math.cos(j),math.sin(i)*math.sin(j),math.cos(i)) for i in x for j in y]); w=v*(1+bump*np.sin(3*v[:,:1]+2*v[:,1:2]+1)*np.cos(4*v[:,2:])); g=newmesh(path,w,[(i*seg+j,(i+1)*seg+j,(i+1)*seg+(j+1)%seg,i*seg+(j+1)%seg) for i in range(seg//2) for j in range(seg)],m); g.GetNormalsAttr().Set(V3A(v))
     class Cloud:
-        def __init__(z,path,m,seg): z.g=UsdGeom.PointInstancer.Define(S,path); UsdGeom.Scope.Define(S,path+'/P'); ball(path+'/P/p0',m,seg,.12); z.g.CreatePrototypesRel().AddTarget(path+'/P/p0'); z.g.CreatePositionsAttr(); z.g.CreateScalesAttr(); z.g.CreateProtoIndicesAttr()
+        def __init__(z,path,m,seg): seg=max(seg,16); z.g=UsdGeom.PointInstancer.Define(S,path); UsdGeom.Scope.Define(S,path+'/P'); ball(path+'/P/p0',m,seg,.04); z.g.CreatePrototypesRel().AddTarget(path+'/P/p0'); z.g.CreatePositionsAttr(); z.g.CreateScalesAttr(); z.g.CreateProtoIndicesAttr()
         def set(z,p,sc):
             if not len(p): p=np.array([[0,0,-5.]]); sc=np.array([1e-5])
             z.g.GetProtoIndicesAttr().Set(Vt.IntArray.FromNumpy(np.zeros(len(p),np.int32))); z.g.GetPositionsAttr().Set(V3A(p)); z.g.GetScalesAttr().Set(V3A(np.repeat(np.asarray(sc)[:,None],3,1)))
@@ -182,6 +182,10 @@ def main():
         f_=im.astype(np.float32)/255; mx=f_.max(2); sat=(mx-f_.min(2))/(mx+1e-4); m=np.clip((mx-.72)/.2,0,1)*np.clip((sat-.22)/.25,0,1); src=Image.fromarray((f_*m[...,None]*255).astype(np.uint8)); H_=np.zeros_like(f_)
         for r_,g_ in((.004,.55),(.012,.60),(.035,.55)): H_+=g_*np.asarray(src.filter(ImageFilter.GaussianBlur(r_*im.shape[1])),np.float32)/255
         H_*=float(a.get('glow',1.)); return ((1-(1-f_)*(1-np.clip(H_,0,.9)))*255+.5).clip(0,255).astype(np.uint8)
+    # opening the stage puts the sampling back to its defaults (64 per pass), so set it again here
+    s.set('/rtx/pathtracing/optixDenoiser/blendFactor',float(a.get('blend',0)))
+    import concurrent.futures as cf_; PO_=cf_.ThreadPoolExecutor(4); Q_=[]
+    def keep(im,f): Image.fromarray(glow(im).astype(np.uint8)).save(f+'.tmp','PNG',compress_level=2); os.replace(f+'.tmp',f)
     cur=None; rp=rep.create.render_product('/World/Film',(W,HH)); an=rep.AnnotatorRegistry.get_annotator('rgb'); an.attach([rp]); FPS=25; n=0; tt=time.time()
     if a.get('still'):
         jobs=[('still',k) for k in a['still'].split(',')]
@@ -207,12 +211,19 @@ def main():
         if 'cam' in a: c_=[float(z) for z in a['cam'].split(',')]; eye,tgt,f,fs_,foc=c_[:3],c_[3:6],c_[6],9.,c_[3:6]
         tm=time.time(); frame(T,dx,clock,eye,tgt,f,fs_,foc)
         if n==0:
-            for _ in range(30): app.update()
+            for _ in range(8): app.update()
+            rep.orchestrator.step(rt_subframes=1)   # the capture tool notes its pass count here, at one pass; lowering the samples earlier makes every frame 4 times slower
             if a.get('check'):
                 b=UsdGeom.BBoxCache(0,['default','render'],False)
                 for k in range(5): z=[b.ComputeWorldBound(p).ComputeAlignedRange().GetMin()[2] for p in Usd.PrimRange(S.GetPrimAtPath('/World/Duck%d'%k)) if p.IsA(UsdGeom.Mesh) and p.GetName() in('sole_left','sole_right')]; print('[r] duck',k,'sole min z',np.round(z,4),flush=True)
-        ta=time.time(); rep.orchestrator.step(rt_subframes=max(4,spp//4)); im=np.asarray(an.get_data())[...,:3]; im=glow(im); Image.fromarray(im.astype(np.uint8)).save(fp_+'.tmp','PNG'); os.replace(fp_+'.tmp',fp_); n+=1
+        for k,v in (('/rtx/pathtracing/spp',4),('/rtx/pathtracing/totalSpp',spp)):
+            if s.get(k)!=v: s.set(k,v)
+        ta=time.time(); rep.orchestrator.step(rt_subframes=max(4,spp//4)); tb_=time.time()
+        if n<12: print('[r] step %.1fs'%(tb_-ta),flush=True)
+        im=np.array(an.get_data())[...,:3]; Q_=[q for q in Q_ if not (q.done() and q.result() is None)]; Q_.append(PO_.submit(keep,im,fp_)); n+=1
+        while len(Q_)>6: Q_.pop(0).result()
         if n<4 or n%25==0: print('[r]',fn,'mean %.1f'%im.mean(),'set %.1fs render %.1fs avg %.1fs'%(ta-tm,time.time()-ta,(time.time()-tt)/n),flush=True)
+    for q in Q_: q.result()
     print('[r] FRAMES',n,flush=True)
 try: main()
 except BaseException:

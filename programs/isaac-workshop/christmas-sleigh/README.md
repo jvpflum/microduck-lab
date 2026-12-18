@@ -54,7 +54,7 @@ python sim.py T=32 stop=23 bx=1.6 v=.40 bump=.007 gf=.4 seed=1 fl=.19 gx=-.225 g
 python build_scene.py
 python shots.py out=out\test frames=60 spp=48              one test frame from every shot
 python shots.py out=out\still w=3840 h=2160 spp=192 blend=.04 still=4k t=9.5 dx=1.36
-python shots.py out=out\film w=1920 h=1080 spp=64          all 792 frames; resumes if stopped
+python shots.py out=out\film w=3840 h=2160 spp=96          all 792 frames in 4K; resumes if stopped
 ```
 
 More options: `pick=A:60,E:205` renders single frames, `cam=x,y,z,tx,ty,tz,focal` sets a free
@@ -75,6 +75,11 @@ camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
 - Millions of needles and flakes are cheap as instances or curves. Give repeated things a
   `PointInstancer`.
 - The renderer fills in concave polygons. Triangulate them first, or a curved cut-out gets covered.
+- Opening a stage resets the path tracer to 64 samples per pass, whatever you set before. Set the
+  sampling after the stage loads, and after the first capture: Replicator notes its pass count at that
+  first capture, and lowering the samples earlier made every later frame much slower. On an RTX 5090 a
+  4K frame went from 54 s to 12 s at 48 samples and 23 s at 96.
+- At 4K, small spheres with 10 or 12 sides show flat edges. Instances are cheap, so use 28.
 - Animate on the session layer, so the saved stage stays clean.
 - Short fur works as curves if every strand has one plain color. A texture lookup per strand came out
   gray. The coat is sorted into 40 shades, one curve prim and one material per shade, about 480,000

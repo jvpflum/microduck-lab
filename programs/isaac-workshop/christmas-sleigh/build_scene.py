@@ -81,7 +81,7 @@ def mesh(path,v,f,m,nc=4,n=None):
     if n is not None: g.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(n,np.float32))); g.SetNormalsInterpolation('vertex')
     bind(g.GetPrim(),m); return g
 def tube(path,C,r,m,n=10):
-    n=max(n,22) if m.startswith('Knit') else n; C=np.asarray(C,float); D=np.gradient(C,axis=0); D/=np.linalg.norm(D,axis=1)[:,None]; U=np.cross(D,[0,.3,1]); U/=np.linalg.norm(U,axis=1)[:,None]; B=np.cross(D,U); a=np.arange(n)*2*math.pi/n
+    n=max(n,24) if m.startswith('Knit') else max(n,18); C=np.asarray(C,float); D=np.gradient(C,axis=0); D/=np.linalg.norm(D,axis=1)[:,None]; U=np.cross(D,[0,.3,1]); U/=np.linalg.norm(U,axis=1)[:,None]; B=np.cross(D,U); a=np.arange(n)*2*math.pi/n
     N=U[:,None]*np.cos(a)[None,:,None]+B[:,None]*np.sin(a)[None,:,None]; v=C[:,None]+N*r; k=len(C); f=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(k-1) for j in range(n)]
     g=mesh(path,v.reshape(-1,3),f,m,4,N.reshape(-1,3))
     if m.startswith('Knit'):   # stitches run along the tube
@@ -94,6 +94,7 @@ def inst(path,protos,pos,idx,scale,ori=None):
     if ori is not None: g.CreateOrientationsAttr(Vt.QuathArray([Gf.Quath(float(q[0]),float(q[1]),float(q[2]),float(q[3])) for q in ori]))
     return g
 def sph(m,seg=10,bump=0):
+    seg=max(seg,28) if m[:2] in('Bu','Ba','Gu','Le','Co','Go','Re') else max(seg,16)   # round enough for 4K
     def f(p):
         a=np.linspace(0,math.pi,seg//2+1); b=np.arange(seg)*2*math.pi/seg; v=np.array([(math.sin(x)*math.cos(y),math.sin(x)*math.sin(y),math.cos(x)) for x in a for y in b]);
         if bump: v=v*(1+bump*np.sin(3*v[:,:1]+2*v[:,1:2]+1)*np.cos(4*v[:,2:]))
