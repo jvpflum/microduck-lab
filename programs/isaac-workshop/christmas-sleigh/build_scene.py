@@ -50,8 +50,14 @@ pbr('Log',(.10,.055,.03),.8); pbr('SnowPlain',(.86,.90,.96),.7); pbr('WindowGlow
 pbr('NameGold',(1,.66,.22),.28,.6,emis=(1,.60,.18),ei=420); pbr('RedNose',(1,.02,.01),.15,emis=(1,.03,.01),ei=2600,coat=True); pbr('Flame',(1,.6,.2),.5,emis=(1,.50,.14),ei=9000); pbr('Wire',(.01,.05,.02),.5)
 for n,c in dict(Red=(1,.06,.03),Green=(.05,1,.16),Gold=(1,.55,.12),Blue=(.08,.28,1)).items(): pbr('Bulb'+n,c,.3,emis=c,ei=3200)
 KN=dict(Red=(.55,.02,.02),Green=(.02,.28,.09),Cream=(.80,.72,.55),Blue=(.03,.14,.42),Gold=(.75,.38,.04),Plum=(.30,.03,.22))
-for n,c in KN.items(): pbr('Knit'+n,c,.95,tex='knitted_fleece',scale=14)
-for n,c,ro,me in(('Red',(.50,.01,.02),.22,.35),('Green',(.01,.22,.08),.22,.35),('Gold',(.95,.60,.20),.26,.9),('White',(.85,.85,.82),.35,0),('Blue',(.02,.12,.42),.22,.4)): pbr('Paper'+n,c,ro,me,coat=True)
+def tmat(n,tex,tint=(1,1,1),rough=.6,metal=0,scale=None,bump=1.,coat=False):   # our own tiles; scale=None uses the mesh UVs
+    pbr(n,tint,rough,metal,coat=coat); s=UsdShade.Shader(S.GetPrimAtPath('/World/Looks/'+n+'/S')); d=A+'\\ph\\'+tex; I=lambda k,t,v:s.CreateInput(k,t).Set(v); f=lambda k:(glob.glob(d+'\\'+k+'.*') or [None])[0]
+    if f('Diffuse'): I('diffuse_texture',F.Asset,Sdf.AssetPath(u(f('Diffuse')))); I('diffuse_tint',F.Color3f,Gf.Vec3f(*tint)); I('diffuse_color_constant',F.Color3f,Gf.Vec3f(1,1,1))
+    if f('nor_gl'): I('normalmap_texture',F.Asset,Sdf.AssetPath(u(f('nor_gl')))); I('bump_factor',F.Float,float(bump))
+    if scale: I('project_uvw',F.Bool,True); I('world_or_object',F.Bool,False); I('texture_scale',F.Float2,Gf.Vec2f(scale,scale))
+for n,c in KN.items(): c=tuple(min(1,1.35*q) for q in c); tmat('Knit'+n,'knit',c,.92,bump=1.3); tmat('KnitP'+n,'knit',c,.92,scale=.45,bump=1.3)
+tmat('SnowPack','lumps',(.88,.91,.96),.88,scale=1.5,bump=.8); tmat('SnowCap','lumps',(.88,.91,.96),.6,scale=5,bump=1.)
+for n,t_,me in(('Red','pR',.12),('Green','pG',.12),('White','pW',0),('Blue','pB',.12),('Gold','pY',.35)): tmat('Paper'+n,t_,(1,1,1),.30,me,scale=17,coat=True)
 BODY=dict(white=((.86,.86,.84),(1,.42,.01)),teal=((.02,.45,.45),(1,.25,.02)),purple=((.32,.14,.60),(1,.50,.02)),green=((.02,.30,.16),(1,.50,.02)),navy=((.02,.05,.17),(1,.50,.02)),yellow=((.95,.60,.05),(1,.22,.02)))
 for n,(b,c) in BODY.items(): pbr('Body_'+n,b,.30,coat=True); pbr('Acc_'+n,c,.32,coat=True)
 def bind(p,n): UsdShade.MaterialBindingAPI.Apply(p); UsdShade.MaterialBindingAPI(p).Bind(MAT[n],UsdShade.Tokens.strongerThanDescendants)
@@ -75,9 +81,12 @@ def mesh(path,v,f,m,nc=4,n=None):
     if n is not None: g.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(n,np.float32))); g.SetNormalsInterpolation('vertex')
     bind(g.GetPrim(),m); return g
 def tube(path,C,r,m,n=10):
-    C=np.asarray(C,float); D=np.gradient(C,axis=0); D/=np.linalg.norm(D,axis=1)[:,None]; U=np.cross(D,[0,.3,1]); U/=np.linalg.norm(U,axis=1)[:,None]; B=np.cross(D,U); a=np.arange(n)*2*math.pi/n
+    n=max(n,22) if m.startswith('Knit') else n; C=np.asarray(C,float); D=np.gradient(C,axis=0); D/=np.linalg.norm(D,axis=1)[:,None]; U=np.cross(D,[0,.3,1]); U/=np.linalg.norm(U,axis=1)[:,None]; B=np.cross(D,U); a=np.arange(n)*2*math.pi/n
     N=U[:,None]*np.cos(a)[None,:,None]+B[:,None]*np.sin(a)[None,:,None]; v=C[:,None]+N*r; k=len(C); f=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(k-1) for j in range(n)]
-    return mesh(path,v.reshape(-1,3),f,m,4,N.reshape(-1,3))
+    g=mesh(path,v.reshape(-1,3),f,m,4,N.reshape(-1,3))
+    if m.startswith('Knit'):   # stitches run along the tube
+        tl=.036 if r<.014 else .052; L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C,axis=0),axis=1))]/tl; w=max(4,round(2*math.pi*r/(tl/8)))/8; uv=np.array([(L[i+a_],w*(j+b_)/n) for i in range(k-1) for j in range(n) for a_,b_ in((0,0),(0,1),(1,1),(1,0))],np.float32); UsdGeom.PrimvarsAPI(g).CreatePrimvar('st',F.TexCoord2fArray,'faceVarying').Set(Vt.Vec2fArray.FromNumpy(uv))
+    return g
 def inst(path,protos,pos,idx,scale,ori=None):
     g=UsdGeom.PointInstancer.Define(S,path); rel=g.CreatePrototypesRel(); UsdGeom.Scope.Define(S,path+'/P')
     for i,f in enumerate(protos): rel.AddTarget(f(path+'/P/p%d'%i))

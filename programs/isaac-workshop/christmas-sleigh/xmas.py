@@ -4,12 +4,12 @@ for n_,c_ in dict(R=(.55,.008,.015),G=(1.,.62,.20),S=(.80,.83,.88)).items(): pbr
 def one(path,m,c,s,seg=28,bump=0): xf(path,Gf.Matrix4d().SetScale(V3(*(s if hasattr(s,'__len__') else (s,s,s))))*Gf.Matrix4d().SetTranslate(V3(*c))); sph(m,seg,bump)(path+'/s')
 # snowman, facing the cameras
 sx_,sy_=.66,.82; sz_=float(H(sx_,sy_,False))-.02; SMN='/World/Snowman'; xf(SMN,trs((sx_,sy_,sz_),rz=-62))
-one(SMN+'/b','SnowPlain',(0,0,.135),(.155,.155,.145),48,.012); one(SMN+'/m','SnowPlain',(0,0,.335),(.112,.112,.105),48,.012); one(SMN+'/h','SnowPlain',(.004,0,.490),.080,48,.010)
+one(SMN+'/b','SnowPack',(0,0,.135),(.155,.155,.145),48,.012); one(SMN+'/m','SnowPack',(0,0,.335),(.112,.112,.105),48,.012); one(SMN+'/h','SnowPack',(.004,0,.490),.080,48,.010)
 for k,(y_,z_) in enumerate(((.027,.512),(-.027,.512))): one(SMN+'/eye%d'%k,'Coal',(.075,y_,z_),.0088,14)
 for k in range(6): a_=(k-2.5)*.22; one(SMN+'/sm%d'%k,'Coal',(.076-.010*abs(a_),.040*math.sin(a_)*1.3,.470-.020*math.cos(a_)+.012),.0052,12)
 for k,z_ in enumerate((.385,.335,.285)): one(SMN+'/bt%d'%k,'Coal',(.112-.018*abs(z_-.335)/.05*.5,0,z_),.0090,14)
 th_=np.linspace(0,2*math.pi,15)[:-1]; mesh(SMN+'/nose',[(.074,.013*math.cos(q),.493+.013*math.sin(q)) for q in th_]+[(.150,.004,.486)],[(i,(i+1)%14,14) for i in range(14)],'Carrot',3)
-prop(SMN+'/hat','hat',trs((-.004,0,.548),s=1.75,ry=-8)); tube(SMN+'/sc',[(.004+.090*math.cos(q),.090*math.sin(q),.424+.004*math.sin(2*q)) for q in np.linspace(0,2*math.pi,60)],.0185,'KnitRed',14); tube(SMN+'/sc2',[(.086+.026*q,-.045-.012*q,.420-.145*q) for q in np.linspace(0,1,16)],.0150,'KnitRed',12)
+prop(SMN+'/hat','hat',trs((-.004,0,.548),s=1.75,ry=-8)); fur(SMN+'/hat/fur'); tube(SMN+'/sc',[(.004+.090*math.cos(q),.090*math.sin(q),.424+.004*math.sin(2*q)) for q in np.linspace(math.pi,3*math.pi,60)],.0185,'KnitRed',14); tube(SMN+'/sc2',[(.086+.026*q,-.045-.012*q,.420-.145*q) for q in np.linspace(0,1,16)],.0150,'KnitRed',12)
 for s in(-1,1):
     tube(SMN+'/arm%d'%(s+1),[(.01+.02*q,s*(.095+.155*q),.355+.13*q+.02*math.sin(5*q)) for q in np.linspace(0,1,12)],.0052,'Antler',8)
     for j,dz in enumerate((.05,-.004)): tube(SMN+'/f%d_%d'%(s+1,j),[(.027+.004*q,s*(.225+.045*q),.457+dz*q+.012*q) for q in np.linspace(0,1,5)],.0034,'Antler',6)

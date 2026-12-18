@@ -2,6 +2,8 @@
 for n_,c_,r_,m_ in(('NutBlue',(.015,.05,.28),.25,0),('NutRed',(.55,.01,.015),.22,0),('Skin',(.80,.46,.30),.5,0),('Ginger',(.36,.14,.04),.75,0),('Icing',(.93,.92,.90),.45,0),('PengB',(.018,.022,.032),.42,0),('Beak',(1.,.38,.02),.35,0),('TrainG',(.01,.22,.08),.2,0),('Steel',(.55,.56,.60),.3,.9),('Garland',(.015,.13,.045),.6,0)): pbr(n_,c_,r_,m_,coat=n_[:3] in('Nut','Gum','Tra'))
 for n_,c_ in dict(GumR=(1,.03,.04),GumG=(.03,1,.14),GumY=(1,.55,.04),GumP=(1,.06,.62),GumB=(.05,.30,1)).items(): pbr(n_,tuple(.75*q for q in c_),.22,emis=c_,ei=900,coat=True)
 pbr('SparkGold',(1,.75,.35),.4,emis=(1,.66,.24),ei=9000); pbr('SparkWhite',(.9,.95,1),.4,emis=(.75,.88,1),ei=9000)
+for n_,t_ in(('NutBlue',(.015,.05,.28)),('NutRed',(.55,.01,.015)),('TrainG',(.01,.22,.08)),('Skin',(.80,.46,.30))): pbr(n_,t_,.34,0,tex='wood_table',scale=9,coat=True); UsdShade.Shader(S.GetPrimAtPath('/World/Looks/%s/S'%n_)).GetInput('bump_factor').Set(.45)   # painted wood
+tmat('Ginger','ginger',(1.,.86,.72),.8,scale=7,bump=1.4); tmat('Icing','lumps',(.93,.92,.90),.42,scale=6,bump=.55); tmat('PengB','lumps',(.018,.022,.032),.55,scale=3.,bump=.9); tmat('PengW','lumps',(.90,.89,.87),.75,scale=3.,bump=.9)
 def lathe(path,P,m,c=(0,0,0),n=28):
     P=np.asarray(P,float); a=np.arange(n)*2*math.pi/n; v=[(c[0]+r*math.cos(q),c[1]+r*math.sin(q),c[2]+z) for r,z in P for q in a]; d=np.gradient(P,axis=0); N=[]
     for i in range(len(P)): l=np.hypot(*d[i])+1e-9; N+=[(d[i][1]/l*math.cos(q),d[i][1]/l*math.sin(q),-d[i][0]/l) for q in a]
@@ -56,10 +58,10 @@ for s in(-1,1):
 bo(GH+'/door',(0,-.101,.052),(.052,.006,.104),'NutRed'); one(GH+'/knob','Gold',(.016,-.106,.050),.004,10); bo(GH+'/ch',(.075,.045,.275),(.045,.045,.085),'Ginger'); one(GH+'/chs','Icing',(.075,.045,.320),(.030,.030,.012),20); tube(GH+'/ridge',[(-.158+.0316*i,0,.294) for i in range(11)],.0095,'Icing',10)
 # penguins in scarves, come to watch
 def peng(path,x,y,rz,s,kn):
-    xf(path,trs((x,y,G0(x,y)-.004),rz,s)); q=path+'/'; one(q+'b','PengB',(0,0,.085),(.052,.056,.085),32); one(q+'w','Icing',(.013,0,.078),(.044,.043,.070),32); one(q+'h','PengB',(.003,0,.185),(.042,.043,.041),28)
-    for e in(-1,1): one(q+'f%d'%(e+1),'Icing',(.022,e*.015,.188),(.024,.019,.024),20); one(q+'e%d'%(e+1),'Coal',(.0445,e*.015,.194),.0052,12); one(q+'t%d'%(e+1),'Beak',(.026,e*.025,.006),(.030,.019,.007),18); xf(q+'a%d'%(e+1),trs((-.002,e*.056,.135),rx=e*24)); one(q+'a%d/x'%(e+1),'PengB',(0,0,-.040),(.022,.008,.048),18)
+    xf(path,trs((x,y,G0(x,y)-.004),rz,s)); q=path+'/'; one(q+'b','PengB',(0,0,.085),(.052,.056,.085),32); one(q+'w','PengW',(.013,0,.078),(.044,.043,.070),32); one(q+'h','PengB',(.003,0,.185),(.042,.043,.041),28)
+    for e in(-1,1): one(q+'f%d'%(e+1),'PengW',(.022,e*.015,.188),(.024,.019,.024),20); one(q+'e%d'%(e+1),'Coal',(.0445,e*.015,.194),.0052,12); one(q+'t%d'%(e+1),'Beak',(.026,e*.025,.006),(.030,.019,.007),18); xf(q+'a%d'%(e+1),trs((-.002,e*.056,.135),rx=e*24)); one(q+'a%d/x'%(e+1),'PengB',(0,0,-.040),(.022,.008,.048),18)
     lathe(q+'k',[(1e-4,.028),(.005,.015),(.010,0)],'Beak',n=14); UsdGeom.Xformable(S.GetPrimAtPath(q+'k')).AddTransformOp().Set(trs((.040,0,.180),ry=90))
-    tube(q+'s',[(.040*math.cos(a),.041*math.sin(a),.150) for a in np.linspace(0,2*math.pi,40)],.0105,'Knit'+kn,12); tube(q+'s2',[(.036+.012*a,.026,.150-.060*a) for a in np.linspace(0,1,8)],.0085,'Knit'+kn,10); prop(q+'hat','hat',trs((-.002,0,.218),s=.92,ry=-6))
+    tube(q+'s',[(.040*math.cos(a),.041*math.sin(a),.150) for a in np.linspace(math.pi,3*math.pi,40)],.0105,'Knit'+kn,12); tube(q+'s2',[(.036+.012*a,.026,.150-.060*a) for a in np.linspace(0,1,8)],.0085,'Knit'+kn,10); prop(q+'hat','hat',trs((-.002,0,.218),s=.92,ry=-6)); fur(q+'hat/fur')
 for k,a_ in enumerate(((-.62,.62,-60,1.1,'Green'),(-.22,.64,-95,.95,'Gold'),(1.80,.80,-130,.95,'Blue'),(-1.62,.70,-60,.85,'Plum'),(1.88,.66,-140,1.15,'Green'),(-1.84,.74,-50,1.1,'Red'),(2.75,.74,-140,1.,'Gold'))): peng('/World/Peng%d'%k,*a_)
 # toy train on its own line behind the ducks; shots.py drives it along +X
 TY=.362; tx=np.linspace(-2.9,3.9,240); TZ_=float(max(H(tx,np.full(240,TY),False)))+.004
@@ -82,20 +84,25 @@ for p in RIG:
     hd=RIG[p]['body']['head_roll'][0]+'/antlers'
     if not S.GetPrimAtPath(hd): continue
     P_=[(x,s*y,z) for s in(-1,1) for x,y,z in((-.006,.031,.024),(-.018,.048,.044),(-.022,.061,.066),(-.010,.065,.089),(.026,.036,.037),(.016,.061,.063),(-.044,.068,.081))]; inst(hd+'/lt',[sph(b,10) for b in B5],P_,(np.arange(14)+len(p))%5,np.full(14,.0046))
-# Two dogs, sculpted by dogs.py; shots.py turns the heads and wags the tails
-pbr('Amber',(.42,.16,.03),.06,coat=True); pbr('Pupil',(.004,.004,.005),.03,coat=True); pbr('NoseB',(.012,.012,.014),.22,coat=True); pbr('NoseP',(.30,.13,.11),.28,coat=True); pbr('Tongue',(.62,.13,.15),.3,coat=True)
+# two dogs, sculpted by dogs.py; shots.py turns the heads and wags the tails
+pbr('Amber',(.16,.060,.014),.05,coat=True); pbr('Pupil',(.003,.003,.003),.03,coat=True); pbr('NoseB',(.010,.010,.011),.34,coat=True); pbr('NoseP',(.16,.060,.045),.36,coat=True); pbr('Tongue',(.55,.12,.14),.3,coat=True); pbr('Glint',(1,1,1),.3,emis=(1,1,1),ei=1200)
 def hound(path,dog,x,y,rz,s,nose,kn,hat):
-    d_=np.load(R+r'\dogs\%s.npz'%dog); uvmat('Coat_'+dog,R+r'\dogs\coat_%s.png'%dog,.55,0); xf(path,trs((x,y,G0(x,y)-.004),rz,s))
+    d_=np.load(R+r'\dogs\%s.npz'%dog); uvmat('Coat_'+dog,R+r'\dogs\coat_%s.png'%dog,.62,0); xf(path,trs((x,y,G0(x,y)-.004),rz,s)); pal=d_['pal']
+    for i_,c_ in enumerate(pal): pbr('Hair_%s%d'%(dog,i_),tuple(float(q) for q in c_),.62)
     for part,piv in(('body',(0,0,0)),('head',(.018,0,.196)),('tail',(-.122,0,.046))):
-        xf(path+'/'+part,trs(piv)); v=d_[part+'_v']-(np.array(piv,np.float32) if part=='head' else 0); g=mesh(path+'/'+part+'/m',v,d_[part+'_f'],'Coat_'+dog,3,d_[part+'_n']); g=UsdGeom.Mesh(S.GetPrimAtPath(path+'/'+part+'/m')); st=UsdGeom.PrimvarsAPI(g).CreatePrimvar('st',F.TexCoord2fArray,'vertex'); st.Set(Vt.Vec2fArray.FromNumpy(d_[part+'_uv']))
-    h=path+'/head/o'; xf(h,trs((-.018,0,-.196)))
-    for e in(-1,1): one(h+'/ir%d'%(e+1),'Amber',(.0796,e*.0212,.2463),.0084,28); one(h+'/pu%d'%(e+1),'Pupil',(.0852,e*.0220,.2466),.0049,20); one(h+'/gl%d'%(e+1),'Icing',(.0893,e*.0205,.2487),.0009,10)
-    one(h+'/nose',nose,(.1135,0,.2315),(.0095,.0122,.0082),28)
-    for e in(-1,1): one(h+'/ns%d'%(e+1),'Pupil',(.1205,e*.0048,.2300),(.0026,.0026,.0022),12)
-    if dog=='black': one(h+'/to','Tongue',(.088,0,.2035),(.019,.0105,.0032),24)
-    tube(path+'/sc',[(.018+.052*math.cos(a),.051*math.sin(a),.186-.010*math.cos(a)) for a in np.linspace(0,2*math.pi,48)],.0125,'Knit'+kn,14); tube(path+'/sc2',[(.066+.014*a,.022+.006*a,.176-.075*a) for a in np.linspace(0,1,10)],.0115,'Knit'+kn,12); tube(path+'/sc3',[(.068+.010*a,.008-.004*a,.174-.055*a) for a in np.linspace(0,1,10)],.0108,'Knit'+kn,12); [one(path+'/kn%d'%i_,'Knit'+kn,c_,r_,20) for i_,(c_,r_) in enumerate((((.070,.012,.176),(.0155,.0165,.0145)),((.080,.028,.101),.0115),((.078,.004,.119),.0108)))]; one(path+'/bell','Gold',(.084,-.006,.164),.0095,24)
-    prop(h+'/hat',hat,trs((.026,0,.283 if hat=='hat' else .291),s=1.0 if hat=='hat' else 1.05,ry=-10))
-hound('/World/Dog0','black',.94,.67,-122,1.22,'NoseB','Red','hat'); hound('/World/Dog1','tan',1.23,.70,-116,1.16,'NoseP','Green','antlers')
+        o_=np.array(piv,np.float32) if part=='head' else np.zeros(3,np.float32); xf(path+'/'+part,trs(piv)); g=mesh(path+'/'+part+'/m',d_[part+'_v']-o_,d_[part+'_f'],'Coat_'+dog,3,d_[part+'_n']); UsdGeom.PrimvarsAPI(g).CreatePrimvar('st',F.TexCoord2fArray,'vertex').Set(Vt.Vec2fArray.FromNumpy(d_[part+'_uv']))
+        hb=d_[part+'_hb']; hh_=d_[part+'_h']-o_
+        for i_ in np.unique(hb):   # the short coat, one set of curves per shade
+            q_=hh_[hb==i_]; c=UsdGeom.BasisCurves.Define(S,path+'/%s/h%d'%(part,i_)); c.CreateTypeAttr('linear'); c.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(q_.reshape(-1,3))); c.CreateCurveVertexCountsAttr(Vt.IntArray([3]*len(q_))); c.CreateWidthsAttr(Vt.FloatArray.FromNumpy(np.tile(np.array([.00030,.00022,.00006],np.float32),len(q_)))); c.SetWidthsInterpolation('vertex'); bind(c.GetPrim(),'Hair_%s%d'%(dog,i_))
+    h=path+'/head/o'; xf(h,trs((-.018,0,-.196))); E_,EF_=d_['eye'].astype(float),d_['ef'].astype(float)
+    for e in(-1,1): M_=np.array((1,e,1)); c_=E_*M_; f_=EF_*M_; one(h+'/ir%d'%(e+1),'Amber',c_,.0089,36); one(h+'/pu%d'%(e+1),'Pupil',c_+f_*.0046,.0050,28); one(h+'/gl%d'%(e+1),'Glint',c_+f_*.0091+np.array((0,.0012,.0021)),.00075,10)
+    mesh(h+'/nose',d_['nose_v'],d_['nose_f'],nose,3,d_['nose_n'])
+    if dog=='black': one(h+'/to','Tongue',(.090,0,.2085),(.019,.0115,.0022),24)
+    K='Knit'+kn; KP='KnitP'+kn
+    tube(path+'/sc',[(.018+.055*math.cos(a),.054*math.sin(a),.184-.010*math.cos(a)) for a in np.linspace(math.pi,3*math.pi,60)],.0130,K); tube(path+'/sc2',[(.069+.014*a,.022+.006*a,.176-.075*a) for a in np.linspace(0,1,14)],.0118,K); tube(path+'/sc3',[(.071+.010*a,.008-.004*a,.174-.055*a) for a in np.linspace(0,1,14)],.0110,K); [one(path+'/kn%d'%i_,KP,c_,r_,24) for i_,(c_,r_) in enumerate((((.073,.012,.176),(.0155,.0165,.0145)),((.083,.028,.101),.0118),((.081,.004,.119),.0110)))]; one(path+'/bell','Gold',(.088,-.006,.164),.0095,24)
+    prop(h+'/hat',hat,trs((.016,0,.281),s=1.16 if hat=='hat' else 1.05,ry=-10))
+    if hat=='hat': fur(h+'/hat/fur')
+hound('/World/Dog0','black',.94,.67,-122,1.22,'NoseB','Red','hat'); hound('/World/Dog1','red',1.23,.70,-116,1.16,'NoseP','Green','antlers')
 for p in list(S.GetPrimAtPath('/World').GetChildren()):   # clear presents and the candy cane out of the dogs' way
     if p.GetName().startswith('Deco') or p.GetName()=='Cane1':
         q_=UsdGeom.XformCache().GetLocalToWorldTransform(p).ExtractTranslation()

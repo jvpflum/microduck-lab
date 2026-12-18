@@ -152,7 +152,16 @@ tube('band',band,.0028,'VelvetRed'); save('antlers')
 
 # ---- scarf (origin = neck centre): knit tube, two tails streaming back
 reset()
-o=tube('loop',[(.027*math.cos(a*math.pi/20),.025*math.sin(a*math.pi/20),.003*math.sin(a*math.pi/10)) for a in range(40)],.0078,'Knit',True); o2=tube('loop2',[(.029*math.cos(a*math.pi/20)-.001,.027*math.sin(a*math.pi/20),-.010+.003*math.cos(a*math.pi/10)) for a in range(40)],.0072,'Knit',True)
+def ring(name,P,r,m,n=22,tile=.036):   # closed knitted loop, stitches run along it
+    N=len(P); v=[];f=[];uv=[]; L=sum((Vector(P[(i+1)%N])-Vector(P[i])).length for i in range(N)); U=max(4,round(L/(tile/8)))/8; W=max(4,round(2*math.pi*r/(tile/8)))/8
+    for i in range(N):
+        d=(Vector(P[(i+1)%N])-Vector(P[i-1])).normalized(); a=Vector((0,0,1)).cross(d).normalized(); b=d.cross(a); v+=[tuple(Vector(P[i])+a*r*math.cos(2*math.pi*j/n)+b*r*math.sin(2*math.pi*j/n)) for j in range(n)]
+    for i in range(N):
+        for j in range(n): f.append((i*n+j,((i+1)%N)*n+j,((i+1)%N)*n+(j+1)%n,i*n+(j+1)%n)); uv+=[(i/N*U,j/n*W),((i+1)/N*U,j/n*W),((i+1)/N*U,(j+1)/n*W),(i/N*U,(j+1)/n*W)]
+    o=mesh(name,v,f,m); l=o.data.uv_layers.new(name='st')
+    for i,q in enumerate(uv): l.data[i].uv=q
+    return o
+o=ring('loop',[(.027*math.cos(a*math.pi/20),.025*math.sin(a*math.pi/20),.003*math.sin(a*math.pi/10)) for a in range(40)],.0078,'Knit'); o2=ring('loop2',[(.029*math.cos(a*math.pi/20)-.001,.027*math.sin(a*math.pi/20),-.010+.003*math.cos(a*math.pi/10)) for a in range(40)],.0072,'Knit')
 for k,(y,l,h) in enumerate(((.012,.115,.020),(.022,.09,-.004))):
     v=[];f=[];n=26;w=.024; uv=[]
     for i in range(n+1):
@@ -163,7 +172,7 @@ for k,(y,l,h) in enumerate(((.012,.115,.020),(.022,.09,-.004))):
     o=mesh('tail',v,f,'Knit'); L=o.data.uv_layers.new(name='st')
     for p in o.data.polygons:
         for li in p.loop_indices:
-            i,j=divmod(o.data.loops[li].vertex_index,5); L.data[li].uv=(i/n*3,j/4*.7)
+            i,j=divmod(o.data.loops[li].vertex_index,5); L.data[li].uv=(i/n*l/.036,j/4*w/.036)
     mod(o,'SOLIDIFY',thickness=.004,offset=0); mod(o,'SUBSURF',levels=1,render_levels=2)
     for j in range(9):
         b=Vector(v[5*n]).lerp(Vector(v[5*n+4]),j/8); tube('fringe',catmull([tuple(b),tuple(b+Vector((-.008,.001*math.sin(j*2),-.002))),tuple(b+Vector((-.016,.003*math.sin(j*3),-.005)))],4),.0011,'Knit',res=3)
