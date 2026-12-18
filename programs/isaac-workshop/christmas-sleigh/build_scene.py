@@ -47,7 +47,7 @@ def pbr(n,col=(1,1,1),rough=.5,metal=0,tex=None,scale=1,emis=None,ei=0,coat=Fals
 pbr('SleighRed',(.42,.008,.012),.28,coat=True); pbr('Gold',(1.,.62,.20),.22,1); pbr('VelvetGreen',(.01,.13,.05),.85,tex='velour_velvet',scale=8); pbr('VelvetRed',(.50,.006,.012),.85,tex='velour_velvet',scale=12)
 pbr('Fur',(.93,.93,.95),.9); pbr('Antler',(.23,.115,.05),.6); pbr('Leather',(.20,.035,.018),.45); pbr('Dark',(.01,.01,.01),.6); pbr('CandyWhite',(.90,.88,.86),.16,coat=True); pbr('CandyRed',(.62,.01,.015),.16,coat=True)
 pbr('Log',(.10,.055,.03),.8); pbr('SnowPlain',(.86,.90,.96),.7); pbr('WindowGlow',(1,.6,.25),.5,emis=(1,.52,.18),ei=900); snownormal(); pbr('Snow',(.88,.91,.96),.55,tex='snowgrain',scale=3.2,world=True); pbr('Flake',(1,1,1),.12,1); pbr('Snowflake',(.95,.97,1),.6,emis=(.6,.75,1),ei=12)
-pbr('RedNose',(1,.02,.01),.15,emis=(1,.03,.01),ei=2600,coat=True); pbr('Flame',(1,.6,.2),.5,emis=(1,.50,.14),ei=9000); pbr('Wire',(.01,.05,.02),.5)
+pbr('NameGold',(1,.66,.22),.28,.6,emis=(1,.60,.18),ei=420); pbr('RedNose',(1,.02,.01),.15,emis=(1,.03,.01),ei=2600,coat=True); pbr('Flame',(1,.6,.2),.5,emis=(1,.50,.14),ei=9000); pbr('Wire',(.01,.05,.02),.5)
 for n,c in dict(Red=(1,.06,.03),Green=(.05,1,.16),Gold=(1,.55,.12),Blue=(.08,.28,1)).items(): pbr('Bulb'+n,c,.3,emis=c,ei=3200)
 KN=dict(Red=(.55,.02,.02),Green=(.02,.28,.09),Cream=(.80,.72,.55),Blue=(.03,.14,.42),Gold=(.75,.38,.04),Plum=(.30,.03,.22))
 for n,c in KN.items(): pbr('Knit'+n,c,.95,tex='knitted_fleece',scale=14)

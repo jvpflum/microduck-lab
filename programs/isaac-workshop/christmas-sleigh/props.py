@@ -70,15 +70,28 @@ W=.115
 top=[(.285,.262),(.245,.235),(.19,.175),(.11,.148),(.01,.150),(-.08,.178),(-.17,.245),(-.25,.315),(-.315,.335)]
 bot=[(-.335,.30),(-.315,.22),(-.28,.13),(-.235,.082),(-.12,.066),(.06,.066),(.19,.078),(.265,.125),(.305,.195),(.305,.25)]
 P2=[(p.x,p.y) for p in catmull([(a,b,0) for a,b in top+bot],10,True)]
+NAME=os.path.join(os.path.dirname(OUT),'name.txt'); NAME=open(NAME).read().strip() if os.path.exists(NAME) else 'Merry Christmas'
+def engrave(side,s):   # cut the name into the panel with a boolean, then lay gold in the bottom of the cut
+    def text(n,ext,bev,off,y):
+        c=bpy.data.curves.new(n,'FONT'); c.body=NAME; c.font=bpy.data.fonts.load(r'C:\Windows\Fonts\Taviraj-BoldItalic.ttf'); c.align_x='CENTER'; c.align_y='CENTER'; c.size=.05; c.resolution_u=10; c.extrude=ext; c.bevel_depth=bev; c.bevel_resolution=2; c.offset=off
+        o=bpy.data.objects.new(n,c); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update(); k=min(.205/o.dimensions.x,.034/o.dimensions.y); c.size*=k; c.extrude=ext; o.rotation_euler=(math.pi/2,0,0 if s<0 else math.pi); o.location=(.048,s*y,.108)
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.convert(target='MESH'); return bpy.context.view_layer.objects.active
+    face=W+.0055; cut=text('cut',.0026,0,0,face); m=side.modifiers.new('name','BOOLEAN'); m.object=cut; m.operation='DIFFERENCE'; m.solver='EXACT'
+    bpy.ops.object.select_all(action='DESELECT'); side.select_set(True); bpy.context.view_layer.objects.active=side
+    n0=len(side.data.polygons)
+    for q in list(side.modifiers): bpy.ops.object.modifier_apply(modifier=q.name)
+    t=side.modifiers.new('tri','TRIANGULATE'); t.ngon_method='BEAUTY'; bpy.ops.object.modifier_apply(modifier='tri')   # the renderer fills concave n-gons
+    print('ENGRAVED',NAME,n0,len(side.data.polygons),flush=True); bpy.data.objects.remove(cut)
+    g=text('inlay',.0004,.0003,-.0003,face-.0017); g.data.materials.clear(); g.data.materials.append(mat('NameGold'))
 for s in(-1,1):
     n=len(P2); v=[(a,s*W,b) for a,b in P2]
-    o=mesh('side',v,[tuple(range(n)) if s<0 else tuple(reversed(range(n)))],'SleighRed',False); mod(o,'SOLIDIFY',thickness=.011,offset=0); mod(o,'BEVEL',width=.0025,segments=4,limit_method='ANGLE')
+    o=o_side=mesh('side',v,[tuple(range(n)) if s<0 else tuple(reversed(range(n)))],'SleighRed',False); mod(o,'SOLIDIFY',thickness=.011,offset=0); mod(o,'BEVEL',width=.0025,segments=4,limit_method='ANGLE')
     tube('trim',[(a,s*W,b) for a,b in P2],.0062,'Gold',True)
     tube('inset',[(.004+a*.86,s*(W+.0065),.022+b*.86) for a,b in P2],.0016,'Gold',True)
     def spiral(cx,cz,r,turns,dirn,ph):
         return [(cx+dirn*r*(1-.82*t/60)*math.cos(ph+turns*2*math.pi*t/60),s*(W+.0075),cz+r*(1-.82*t/60)*math.sin(ph+turns*2*math.pi*t/60)) for t in range(61)]
     for a in((-.20,.20,.045,1.6,1,-1.2),(-.115,.125,.030,1.5,-1,-.6),(.215,.15,.030,1.5,-1,-1.0)): tube('scroll',spiral(*a),.0026,'Gold',taper=lambda t:1-.45*t)
-    for k in range(7): ball('stud',(-.035+k*.028,s*(W+.007),.108),.0042,'Gold',16)
+    engrave(o_side,s)
     run=catmull([(-.37,s*.1,.020),(-.33,s*.1,.009),(-.1,s*.1,.007),(.15,s*.1,.007),(.31,s*.1,.010),(.40,s*.1,.045),(.445,s*.1,.115),(.43,s*.1,.185),(.375,s*.1,.205),(.345,s*.1,.170),(.368,s*.1,.142),(.392,s*.1,.158)],12)
     tube('runner',run,.0072,'Gold',taper=lambda t:1-.35*max(0,t-.6)/.4)
     for x in(-.2,0,.17):

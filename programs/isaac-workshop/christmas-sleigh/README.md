@@ -41,6 +41,8 @@ The build and render scripts use Windows paths and were run on Windows with an R
 | `XMAS_DUCK_USD` | Your MicroDuck USD with named links, such as the one the attic scene uses |
 
 `rack.py` also expects `tex\rack_front.png`, a front view of a 22U rack. Any image works.
+Put a name in `name.txt` to engrave it on the sleigh; without it the sleigh says Merry Christmas. The
+lettering uses the Taviraj font (SIL Open Font License).
 The chosen simulation goes to `sim\final.npz`. `sim.py` needs the Arena's `arena` package and
 `BEST_alpha_walking.onnx` beside it. Run:
 
@@ -69,6 +71,7 @@ camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
   58% and a soft halo is added to bright, saturated pixels after the render.
 - Millions of needles and flakes are cheap as instances or curves. Give repeated things a
   `PointInstancer`.
+- The renderer fills in concave polygons. Triangulate them first, or a curved cut-out gets covered.
 - Animate on the session layer, so the saved stage stays clean.
 - Short fur made from curves came out gray because the per-strand color lookup did not work as
   hoped. A smooth coat with a fine grain in the normals looked better.
