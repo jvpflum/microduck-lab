@@ -19,6 +19,9 @@ one duck fell.** Its continuous first 12 seconds are admitted for visualization,
 with self-contact and a nearly stationary duck disclosed. The movie remains
 pending. Five actual Halloween preview views passed all 13 capture-integrity checks and parent-agent image inspection on 2026-10-28. The [swappable seasonal overlay](SEASONAL_THEMES.md) adds reversible props and lighting; Christmas is a starter. Portable helpers preserve the original and excerpt plans separately.
 
+The [Christmas sleigh run](christmas-sleigh/README.md) is a separate holiday video card: physics-driven
+MicroDucks pulling a sleigh through a snowy forest. It is a showcase, not a locomotion result.
+
 ![Actual native workshop capture](media/workshop-cabinet-clearance.png)
 
 This is an unedited native stopped-timeline render after a cabinet-clearance
