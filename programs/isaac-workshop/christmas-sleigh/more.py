@@ -3,7 +3,7 @@ for n_,c_,r_,m_ in(('NutBlue',(.015,.05,.28),.25,0),('NutRed',(.55,.01,.015),.22
 for n_,c_ in dict(GumR=(1,.03,.04),GumG=(.03,1,.14),GumY=(1,.55,.04),GumP=(1,.06,.62),GumB=(.05,.30,1)).items(): pbr(n_,tuple(.75*q for q in c_),.22,emis=c_,ei=900,coat=True)
 pbr('SparkGold',(1,.75,.35),.4,emis=(1,.66,.24),ei=9000); pbr('SparkWhite',(.9,.95,1),.4,emis=(.75,.88,1),ei=9000)
 for n_,t_ in(('NutBlue',(.015,.05,.28)),('NutRed',(.55,.01,.015)),('TrainG',(.01,.22,.08)),('Skin',(.80,.46,.30))): pbr(n_,t_,.34,0,tex='wood_table',scale=9,coat=True); UsdShade.Shader(S.GetPrimAtPath('/World/Looks/%s/S'%n_)).GetInput('bump_factor').Set(.45)   # painted wood
-tmat('Ginger','ginger',(1.,.86,.72),.8,scale=7,bump=1.4); tmat('Icing','lumps',(.93,.92,.90),.42,scale=6,bump=.55); tmat('PengB','lumps',(.018,.022,.032),.55,scale=3.,bump=.9); tmat('PengW','lumps',(.90,.89,.87),.75,scale=3.,bump=.9)
+tmat('Ginger','ginger',(.86,.74,.62),.8,scale=7,bump=1.4); tmat('Icing','lumps',(.93,.92,.90),.42,scale=6,bump=.55); tmat('PengB','lumps',(.018,.022,.032),.55,scale=3.,bump=.9); tmat('PengW','lumps',(.90,.89,.87),.75,scale=3.,bump=.9)
 def lathe(path,P,m,c=(0,0,0),n=28):
     P=np.asarray(P,float); a=np.arange(n)*2*math.pi/n; v=[(c[0]+r*math.cos(q),c[1]+r*math.sin(q),c[2]+z) for r,z in P for q in a]; d=np.gradient(P,axis=0); N=[]
     for i in range(len(P)): l=np.hypot(*d[i])+1e-9; N+=[(d[i][1]/l*math.cos(q),d[i][1]/l*math.sin(q),-d[i][0]/l) for q in a]
@@ -56,6 +56,11 @@ for s in(-1,1):
     inst(GH+'/gu%d'%(s+1),[gd(m_) for m_ in('GumR','GumG','GumY','GumP','GumB')],[(-.125+.0625*i,s*(.115-.045*j),.170+.049*j+.002) for i in range(5) for j in range(3)],[(i*2+j)%5 for i in range(5) for j in range(3)],np.full(15,.0125))
     for e in(-1,1): tube(GH+'/c%d%d'%(s+1,e+1),[(e*.13,s*.10,.17*q) for q in np.linspace(0,1,6)],.0075,'Icing',8); bo(GH+'/w%d%d'%(s+1,e+1),(e*.070,s*.101,.095),(.050,.004,.052),'WindowGlow'); tube(GH+'/wf%d%d'%(s+1,e+1),[(e*.070+a,s*.104,.095+b) for a,b in((-.027,-.028),(.027,-.028),(.027,.028),(-.027,.028),(-.027,-.028))],.0036,'Icing',6)
 bo(GH+'/door',(0,-.101,.052),(.052,.006,.104),'NutRed'); one(GH+'/knob','Gold',(.016,-.106,.050),.004,10); bo(GH+'/ch',(.075,.045,.275),(.045,.045,.085),'Ginger'); one(GH+'/chs','Icing',(.075,.045,.320),(.030,.030,.012),20); tube(GH+'/ridge',[(-.158+.0316*i,0,.294) for i in range(11)],.0095,'Icing',10)
+for e in(-1,1):   # dress the two end walls: iced gables, a round lit window, gumdrop buttons
+    q_=GH+'/end%d'%(e+1); xf(q_); tube(q_+'/ga',[(e*.137,y,z) for y,z in((-.132,.142),(-.066,.212),(0,.283),(.066,.212),(.132,.142))],.0085,'Icing',10); tube(q_+'/rw',[(e*.133,.034*math.cos(a),.150+.034*math.sin(a)) for a in np.linspace(0,2*math.pi,36)],.0055,'Icing',8)
+    v=[(e*.1325,0,.150)]+[(e*.1325,.033*math.cos(a),.150+.033*math.sin(a)) for a in np.linspace(0,2*math.pi,33)[:-1]]; mesh(q_+'/gl',v,[(0,1+i,1+(i+1)%32) if e>0 else (0,1+(i+1)%32,1+i) for i in range(32)],'WindowGlow',3); tube(q_+'/c1',[(e*.134,y,.150) for y in(-.033,0,.033)],.003,'Icing',6); tube(q_+'/c2',[(e*.134,0.0001*k,.117+.033*k) for k in range(3)],.003,'Icing',6)
+    tube(q_+'/wv',[(e*.133,-.096+.192*u_,.075+.008*math.sin(u_*math.pi*8)) for u_ in np.linspace(0,1,60)],.0042,'Icing',8)
+    for k,g_ in enumerate(('GumR','GumY','GumG','GumP','GumB')): one(q_+'/gd%d'%k,g_,(e*.131,-.076+.038*k,.042),(.009,.0115,.0115),18)
 # penguins in scarves, come to watch
 def peng(path,x,y,rz,s,kn):
     xf(path,trs((x,y,G0(x,y)-.004),rz,s)); q=path+'/'; one(q+'b','PengB',(0,0,.085),(.052,.056,.085),32); one(q+'w','PengW',(.013,0,.078),(.044,.043,.070),32); one(q+'h','PengB',(.003,0,.185),(.042,.043,.041),28)
@@ -102,9 +107,12 @@ def hound(path,dog,x,y,rz,s,nose,kn,hat):
     tube(path+'/sc',[(.018+.055*math.cos(a),.054*math.sin(a),.184-.010*math.cos(a)) for a in np.linspace(math.pi,3*math.pi,60)],.0130,K); tube(path+'/sc2',[(.069+.014*a,.022+.006*a,.176-.075*a) for a in np.linspace(0,1,14)],.0118,K); tube(path+'/sc3',[(.071+.010*a,.008-.004*a,.174-.055*a) for a in np.linspace(0,1,14)],.0110,K); [one(path+'/kn%d'%i_,KP,c_,r_,24) for i_,(c_,r_) in enumerate((((.073,.012,.176),(.0155,.0165,.0145)),((.083,.028,.101),.0118),((.081,.004,.119),.0110)))]; one(path+'/bell','Gold',(.088,-.006,.164),.0095,24)
     prop(h+'/hat',hat,trs((.016,0,.281),s=1.16 if hat=='hat' else 1.05,ry=-10))
     if hat=='hat': fur(h+'/hat/fur')
+    else:   # he has ears of his own
+        for q_ in [p.GetPath() for p in Usd.PrimRange(S.GetPrimAtPath(h+'/hat')) if p.GetName().startswith('ear') and not p.GetParent().GetName().startswith('ear')]: S.GetPrimAtPath(q_).SetActive(False)
 hound('/World/Dog0','black',.94,.67,-122,1.22,'NoseB','Red','hat'); hound('/World/Dog1','red',1.23,.70,-116,1.16,'NoseP','Green','antlers')
 for p in list(S.GetPrimAtPath('/World').GetChildren()):   # clear presents and the candy cane out of the dogs' way
     if p.GetName().startswith('Deco') or p.GetName()=='Cane1':
         q_=UsdGeom.XformCache().GetLocalToWorldTransform(p).ExtractTranslation()
         if min(math.hypot(q_[0]-x,q_[1]-y) for x,y in((.94,.67),(1.23,.70),(1.15,.60)))<.22: p.SetActive(False); print('moved aside',p.GetName())
+gl_=rng.uniform([-2.8,-1.9],[3.6,1.1],(7000,2)); gl_=gl_[np.abs(gl_[:,1])>.25]; np.save(R+r'\glitter.npy',np.c_[gl_,H(gl_[:,0],gl_[:,1],False)+.0012])   # where the snow glints
 print('over the top ok',flush=True)

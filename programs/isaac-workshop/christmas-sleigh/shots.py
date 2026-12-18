@@ -84,20 +84,64 @@ def main():
         if v<.03: continue
         m=int(26*min(1,v/.2)); sgn=rng.choice([-1,1],m); P0.append(np.c_[q0+.30-rng.random(m)**2*.45,sgn*(.1+rng.random(m)*.012),np.full(m,.005)]); V0.append(np.c_[v*.5+rng.normal(size=m)*.07,sgn*(.05+rng.random(m)*.20),.06+rng.random(m)*.36]); TB.append(T+rng.random(m)*.02); SC.append(rng.random(m)**3*.0026+.0004)
     P0,V0,TB,SC=np.concatenate(P0),np.concatenate(V0),np.concatenate(TB),np.concatenate(SC)
-    nf=46000; f0=rng.uniform([-3.6,-2.4,0],[4.6,4.2,2.7],(nf,3)); fv=np.c_[-.10-.06*rng.random(nf),rng.normal(size=nf)*.03,-.26-.20*rng.random(nf)]; fw=rng.uniform(.5,2.2,nf); fp=rng.uniform(0,6.28,nf); fs=.0010+.0026*rng.random(nf)**2.2
+    nf=int(a.get('snow',88000)); f0=rng.uniform([-3.6,-2.4,0],[4.6,4.2,2.7],(nf,3)); fv=np.c_[-.10-.06*rng.random(nf),rng.normal(size=nf)*.03,-.26-.20*rng.random(nf)]; fw=rng.uniform(.5,2.2,nf); fp=rng.uniform(0,6.28,nf); fs=.0010+.0029*rng.random(nf)**2.2
     GM=[UsdShade.Shader(S.GetPrimAtPath('/World/Looks/Gum%s/S'%n)).GetInput('emissive_intensity') for n in 'RGYPB']
     GI=float(a.get('gum',8000)); NT=float(a.get('night',.58))
     for p in S.Traverse():
         if p.GetPath().pathString=='/World/Sky' or p.IsA(UsdLux.RectLight): z_=UsdLux.LightAPI(p).GetIntensityAttr(); z_.Set(float(z_.Get()*NT)); print('[r] dim',p.GetPath(),flush=True)
     for n_ in('Gold','White'): UsdShade.Shader(S.GetPrimAtPath('/World/Looks/Spark%s/S'%n_)).GetInput('emissive_intensity').Set(float(a.get('spark',26000)))
     MG=[Cloud('/World/Magic%d'%k,m,8) for k,m in enumerate(('SparkGold','SparkWhite'))]; rm=np.random.default_rng(11); nt=2600; tb=rm.random(nt)*3.2; tl=1.6+1.6*rm.random(nt); to=rm.normal(size=(nt,3)); tp=rm.uniform(0,6.28,nt); ts_=.0016+.0038*rm.random(nt)**2.5; nh=900; hu=rm.random(nh); hp=rm.uniform(0,6.28,nh); hr=rm.normal(size=(nh,3))*.028; hs=.0022+.0046*rm.random(nh)**2.5
-    RKP=np.array(UsdGeom.XformCache().GetLocalToWorldTransform(S.GetPrimAtPath('/World/Rack')).ExtractTranslation()); print('[r] rack at',RKP,flush=True)
+    RKP=np.array(UsdGeom.Xformable(S.GetPrimAtPath('/World/Rack')).GetLocalTransformation().ExtractTranslation()); print('[r] rack at',RKP,flush=True)
     def magic(T,dx,C):   # stardust: a ribbon streaming off the sleigh, and a spiral climbing the rack
         ag=(C+tb)%tl; u=ag/tl; x0=np.interp(np.maximum(T-ag*.9,0),t,sxs)-dx; w=tp+C*2.2
         p=np.c_[x0-.26-.95*u+to[:,0]*.03,(.10+.16*u)*np.sin(u*10-C*1.5+(tp>3.14)*3.14)+to[:,1]*(.010+.028*u),.22+.62*u**1.2+(.06+.10*u)*np.cos(u*10-C*1.5+(tp>3.14)*3.14)+to[:,2]*(.010+.028*u)]; tw=(.25+.75*np.maximum(0,np.sin(w*3))**3)*np.sin(np.pi*np.minimum(1,u*1.02))**.6
         v=(hu+C*.10)%1; an_=v*2*math.pi*3.2; h=np.c_[RKP[0]+.50*np.cos(an_),RKP[1]+.16+.46*np.sin(an_),RKP[2]+.06+1.32*v]+hr; tw2=(.2+.8*np.maximum(0,np.sin(hp+C*6))**3)*np.sin(np.pi*v)**.4
         P_=np.r_[p,h]; s_=np.r_[ts_*tw,hs*tw2]+1e-5; P_[:,2]=np.maximum(P_[:,2],.01); k=np.arange(len(P_))%3==0
         MG[0].set(P_[~k],s_[~k]); MG[1].set(P_[k],s_[k])
+    # ---- the finale: a comet of stardust that loops in and bursts on the star, snow glints, train steam, and everybody joins in
+    STAR=np.array(UsdGeom.XformCache().GetLocalToWorldTransform(S.GetPrimAtPath('/World/Rack/star')).ExtractTranslation())-np.array(UsdGeom.XformCache().GetLocalToWorldTransform(S.GetPrimAtPath('/World')).ExtractTranslation()); STK=[.040,0.,0.]; print('[r] star',STAR,flush=True); CO=[Cloud('/World/Comet%d'%k,m,8) for k,m in enumerate(('SparkGold','SparkWhite','BulbRed','BulbGreen'))]; GLT=Cloud('/World/Glint','SparkWhite',6); STEAM=Cloud('/World/Steam','SnowPlain',10)
+    rc=np.random.default_rng(21); nc=2400; cu=rc.random(nc); cj=rc.normal(size=(nc,3)); cs=.0030+.0075*rc.random(nc)**2.2; cp=rc.uniform(0,6.28,nc); nb=2200; bd=rc.normal(size=(nb,3)); bd/=np.linalg.norm(bd,axis=1)[:,None]; bv=.45+.75*rc.random(nb)**.6; bl=1.1+1.1*rc.random(nb); bs=.0040+.0085*rc.random(nb)**2.0; bp=rc.uniform(0,6.28,nb)
+    GLP=np.load(R+r'\glitter.npy'); gp=rc.uniform(0,6.28,len(GLP)); gw=rc.uniform(1.2,3.8,len(GLP)); gs=.0007+.0015*rc.random(len(GLP))**2; ns=1100; sa_=rc.random(ns); sj=rc.normal(size=(ns,3)); ss=.0012+.0030*rc.random(ns)**1.6
+    def arc(u,st): u=np.asarray(u,float)[:,None]; a0,a1,a2,a3=np.array((-2.7,.1,.45)) if st else np.array((2.9,.2,.5)),np.array((-1.2,-.2,1.9)) if st else np.array((1.5,-.3,1.9)),STAR+np.array((1.2,-.5,.5) if st else (-1.2,-.5,.5)),STAR; p=a0*(1-u)**3+3*a1*u*(1-u)**2+3*a2*u*u*(1-u)+a3*u**3; p[:,2]+=.09*np.sin(u[:,0]*15)*(1-u[:,0]); return p
+    SHOW=[(1.1,3.7,1,STAR,1.),(13.7,15.9,0,STAR,1.),(24.1,26.6,1,STAR,1.35),(None,27.5,0,STAR+np.array((-1.35,.25,.10)),.9),(None,28.2,0,STAR+np.array((1.45,.25,.06)),.9),(None,29.0,0,STAR+np.array((0,0,.18)),1.2),(None,30.0,0,STAR+np.array((-1.1,.2,.16)),1.),(None,30.35,0,STAR+np.array((1.2,.2,.14)),1.)]
+    def finale(C):
+        P_=[];Z=[];K=[]
+        for q,(c0,c1,st,at,g) in enumerate(SHOW):
+            if c0 is not None and c0<C<c1+1.0:
+                hd=(C-c0)/(c1-c0); u=hd-cu*.42*min(1,hd+.15); ok=(u>0)&(u<1); p=arc(u[ok],st); ag=(hd-u[ok])/.42; p+=cj[ok]*(.006+.055*ag[:,None]); p[:,2]-=.10*ag**2; P_.append(p); Z.append(cs[ok]*(1-ag).clip(0,1)**.7*(.35+.65*np.maximum(0,np.sin(cp[ok]+C*19)))); K.append(np.flatnonzero(ok)%3//2)
+            ag=C-c1
+            if 0<=ag<2.4:
+                ok=bl>ag; e=(1-np.exp(-2.6*ag))/2.6; p=np.array(at)+bd[ok]*(bv[ok]*e*g*1.25)[:,None]; p[:,2]-=.17*ag**2; l=ag/bl[ok]; P_.append(p); Z.append(bs[ok]*(1-l)**.6*(.4+.6*np.maximum(0,np.sin(bp[ok]+C*(13+6*(bp[ok]>3)))))); K.append((np.flatnonzero(ok)+q)%4)
+        if not P_: [z.set(np.zeros((0,3)),[]) for z in CO]; return
+        P_,Z,K=np.concatenate(P_),np.concatenate(Z)+1e-5,np.concatenate(K)
+        for k in range(4): CO[k].set(P_[K==k],Z[K==k])
+    BASE={}
+    def rel(path,M):   # move a prop about its resting place, M in the parent's frame
+        if path not in BASE: BASE[path]=UsdGeom.Xformable(S.GetPrimAtPath(path)).GetLocalTransformation()
+        setm(path,BASE[path]*M)
+    def own(path,M):
+        if path not in BASE: BASE[path]=UsdGeom.Xformable(S.GetPrimAtPath(path)).GetLocalTransformation()
+        setm(path,M*BASE[path])
+    rot=lambda ax,d,c=(0,0,0): Gf.Matrix4d().SetTranslate(-V3(*c))*Gf.Matrix4d().SetRotate(Gf.Rotation(V3(*ax),d))*Gf.Matrix4d().SetTranslate(V3(*c))
+    SG=UsdShade.Shader(S.GetPrimAtPath('/World/Looks/StarGold/S')).GetInput('emissive_intensity'); BT=60/126.
+    def party(C,tx):   # in time with the music
+        bt=(C-.35)/BT
+        for k in range(7):
+            b=bt+(k%2); h=abs(math.sin(math.pi*b/2)); own('/World/Peng%d'%k,rot((1,0,0),7*math.sin(math.pi*b/2))*Gf.Matrix4d().SetTranslate(V3(0,0,.032*h)))
+            for e in(0,2): rel('/World/Peng%d/a%d'%(k,e),rot((1,0,0),(e-1)*(14+26*h),(-.002,(e-1)*.050,.135)))
+        own('/World/Snowman',rot((1,0,0),2.2*math.sin(math.pi*bt/2)))
+        for s,e in((-1,0),(1,2)):
+            M=rot((1,0,0),s*(16+20*math.sin(math.pi*bt)) if s>0 else 5*math.sin(math.pi*bt/2),(.01,s*.095,.355))
+            for n_ in('arm%d'%e,'f%d_0'%e,'f%d_1'%e): rel('/World/Snowman/'+n_,M)
+        for k in range(3):
+            own('/World/Nut%d'%k,rot((0,0,1),5*math.sin(math.pi*bt/2+k)))
+            for s in(-1,1):
+                M=rot((0,1,0),-24*s*math.sin(math.pi*bt+k)-10,(0,s*.060,.285))
+                for n_ in('arm%d','hand%d'): rel('/World/Nut%d/'%k+n_%(s+1),M)
+        SG.Set(float(4200*(.75+.55*math.sin(C*3.1)**2)+sum(9000*math.exp(-2.5*(C-c1)) for _,c1,_,at,_ in SHOW if C>=c1)))
+        w=np.maximum(0,np.sin(gp+C*gw))**10; k=w>.05; GLT.set(GLP[k],gs[k]*w[k])
+        ag=((C*.62+sa_)%1)*1.6; l=ag/1.6; puff=np.floor((C-ag)*3.2); off=np.sin(puff*12.9)*.012
+        p=np.c_[tx+STK[0]-.30*ag+sj[:,0]*(.004+.026*l),STK[1]+off*l+sj[:,1]*(.004+.026*l),STK[2]+.17*ag**.75+sj[:,2]*(.004+.022*l)]; STEAM.set(p,ss*np.sin(np.pi*np.minimum(1,l*1.02+.03))**.5+1e-5)
     MI={n:UsdShade.Shader(S.GetPrimAtPath('/World/Looks/Bulb%s/S'%n)).GetInput('emissive_intensity') for n in('Red','Green','Gold','Blue')}; LG=[UsdShade.Shader(S.GetPrimAtPath('/World/Looks/%s/S'%n)).GetInput('emissive_intensity') for n in('LedBlue','LedGreen')]; FL=[(UsdLux.SphereLight(S.GetPrimAtPath('/World/Lamp%d/fl/L'%k)),I) for k,I in((0,160000.),(1,160000.),(2,90000.))]
     cam=UsdGeom.Camera.Define(S,'/World/Film'); cam.CreateHorizontalApertureAttr(36.); cam.CreateVerticalApertureAttr(20.25); cam.CreateClippingRangeAttr(Gf.Vec2f(.02,400)); cop=cam.AddTransformOp()
     def frame(T,dx,clock,eye,tgt,f,fs_,foc,gift10=True):
@@ -111,10 +155,10 @@ def main():
                 side=1 if k in(0,2) else -1 if k in(1,3) else q; e=ring(k,q); b=hit(side,q) if k<2 else (front(k-2,q) if k<4 else front(2 if q>0 else 3,-q)); L=np.linalg.norm(e-b); TT[k*2+(q>0)].set(line(e,b,.004+max(0,(.30 if k>1 else .20)-L)*.35))
         for q in(-1,1): RE[q>0].set(line(SN.Transform(V3(.088,q*.018,.112)),np.array(TRK[4].Transform(V3(-.01,q*.042,.022))),.045,40))
         TR.to(T); g=T-TB; w=(g>0)&(g<1.0); p=P0[w]+V0[w]*g[w,None]; p[:,2]-=4.6*g[w]**2; k2=p[:,2]>.001; p=p[k2]; p[:,0]-=dx; spray.set(p,SC[w][k2])
-        C=clock; p=f0+fv*C; p[:,0]+=.02*np.sin(fw*C+fp); p[:,1]+=.02*np.cos(fw*C*.8+fp); p[:,0]=(p[:,0]+3.6)%8.2-3.6; p[:,1]=(p[:,1]+2.4)%6.6-2.4; p[:,2]%=2.7; k3=np.linalg.norm(p-np.array(eye),axis=1)>.30; fall.set(p[k3],fs[k3])
+        C=clock; p=f0+fv*C; p[:,0]+=.02*np.sin(fw*C+fp)-.16*math.sin(C*.55)-.05*math.sin(C*1.7+1); p[:,1]+=.02*np.cos(fw*C*.8+fp); p[:,0]=(p[:,0]+3.6)%8.2-3.6; p[:,1]=(p[:,1]+2.4)%6.6-2.4; p[:,2]%=2.7; k3=np.linalg.norm(p-np.array(eye),axis=1)>.30; fall.set(p[k3],fs[k3])
         tz=S.GetPrimAtPath('/World/Train').GetAttribute('xformOp:transform:m').Get() if TRN[0] is None else TRN[0]; TRN[0]=tz; setm('/World/Train',Gf.Matrix4d().SetTranslate(V3(-2.4+(clock*.34+1.0)%6.2,tz[3][1],tz[3][2])))
         for k,(n,m) in enumerate(MI.items()): m.Set(float(3200*(.55+.75*(.5+.5*math.sin(2*math.pi*(C*.55+k/4)))**1.5)))
-        magic(T,dx,C)
+        magic(T,dx,C); finale(C); tx_=-2.4+(clock*.34+1.0)%6.2; STK[1]=tz[3][1]; STK[2]=tz[3][2]+.098; party(C,tx_)
         for k,(rz_,px,py) in enumerate(((-122,.94,.67),(-116,1.23,.70))):   # the dogs watch the sleigh go by and wag their tails
             p_=SM.Transform(V3(.35,0,.2)); yw=math.degrees(math.atan2(p_[1]-py,p_[0]-px))-rz_; yw=(yw+180)%360-180; yw=max(-38,min(38,yw*.6)); ro=6*math.sin(C*.9+k*2.1)+3*math.sin(C*2.1+k); setm('/World/Dog%d/head'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(1,0,0),ro)*Gf.Rotation(V3(0,1,0),-3+2*math.sin(C*1.3+k))*Gf.Rotation(V3(0,0,1),yw))*Gf.Matrix4d().SetTranslate(V3(.018,0,.196)))
             setm('/World/Dog%d/tail'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(0,0,1),32*math.sin(C*13+k*1.7)))*Gf.Matrix4d().SetTranslate(V3(-.122,0,.046)))
@@ -130,9 +174,9 @@ def main():
       A=(0.,5.,2.9,1.10,lambda u,x:(mix((1.75,-1.95,.62),(1.45,-1.70,.42),ez(u)),mix((-.18,.35,.44),(-.02,.25,.34),ez(u)),30,8.,(x+.7,0,.15))),
       B1=(5.,4.2,4.2,.45,lambda u,x:(mix((x+1.98,-.86,.17),(x+1.86,-.98,.235),u),(x+.86,.0,.165),42,6.3,(x+1.22,-.02,.18))),
       B2=(9.2,4.1,5.0,.75,lambda u,x:(mix((x+.95,-1.02,.185),(x+.50,-1.06,.22),u),mix((x+.96,0,.125),(x+.56,0,.14),u),40,5.6,(x+.8,-.10,.1))),
-      C=(13.3,4.2,3.0,1.50,lambda u,x:(mix((.42,-1.80,.30),(.16,-1.46,.48),ez(u)),mix((-.20,.5,.42),(-.34,.8,.54),ez(u)),30,9.,mix((-.3,0,.18),(-.45,1.0,.6),ez(min(1,u*1.3))))),
+      C=(13.3,4.2,3.0,1.50,lambda u,x:(mix((.42,-1.80,.30),(.16,-1.62,.46),ez(u)),mix((-.20,.5,.42),(-.34,.8,.49),ez(u)),30,9.,mix((-.3,0,.18),(-.45,1.0,.6),ez(min(1,u*1.3))))),
       D=(17.5,5.,8.35,1.30,lambda u,x:(mix((x+.62,-.88,.42),(x+.10,-1.06,.40),ez(u)),mix((x-.02,0,.215),(x-.16,-.05,.20),ez(u)),33,8.,(x-.02,-.08,.25))),
-      E=(22.5,9.2,21.9,4.27,lambda u,x:(mix((1.66,-1.28,.22),(1.80,-1.84,.40),ez(u)),mix((.70,0,.15),(.42,.12,.36),ez(u)),36,8.,(.95,-.05,.17))))
+      E=(22.5,9.2,21.9,4.27,lambda u,x:(mix(mix((1.66,-1.28,.22),(1.74,-2.20,.58),ez(min(1,u*2.1))),(1.60,-2.42,.62),u),mix((.70,0,.15),(.22,.25,.42),ez(min(1,u*2.1))),34-5*ez(min(1,u*2.1)),8.,(.95,-.05,.17))))
     from PIL import ImageFilter
     def glow(im):   # soft halo round anything bright and colourful, scaled to the picture size
         f_=im.astype(np.float32)/255; mx=f_.max(2); sat=(mx-f_.min(2))/(mx+1e-4); m=np.clip((mx-.72)/.2,0,1)*np.clip((sat-.22)/.25,0,1); src=Image.fromarray((f_*m[...,None]*255).astype(np.uint8)); H_=np.zeros_like(f_)

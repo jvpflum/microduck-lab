@@ -28,8 +28,10 @@ recording back; it does not run physics.
 
 **What is staged.** The sleigh can slide, bob, pitch and roll but not yaw or drift sideways. Santa
 is fixed to the seat and moves its joints on a script. One present gets a deliberate nudge so that
-it falls off on cue. Two that fell off before the first shot are hidden. The train, dogs,
-snowfall, powder and stardust are animation written in `shots.py`.
+it falls off on cue. Two that fell off before the first shot are hidden. The train
+and its steam, the dogs, the hopping penguins, the waving snowman, the marching nutcrackers, snowfall,
+powder, stardust, the comet and the star bursts are animation written in `shots.py`. The onlookers move
+in time with the 126 bpm music.
 
 ## Set it up
 
