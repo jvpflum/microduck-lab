@@ -23,6 +23,7 @@ The [Christmas sleigh run](christmas-sleigh/README.md) is a separate holiday vid
 MicroDucks pulling a sleigh through a snowy forest. It is a showcase, not a locomotion result.
 It also has a [browser game](christmas-sleigh/browser-game/README.md).
 The [Unreal game](christmas-sleigh-unreal/README.md) turns that scene into a drivable Windows game with ray tracing and DLSS.
+[Text to 3D props](text-to-3d/README.md) covers the Prop Maker page and how generated models were matched to hand-built ones.
 
 ![Actual native workshop capture](media/workshop-cabinet-clearance.png)
 

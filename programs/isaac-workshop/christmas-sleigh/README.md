@@ -62,7 +62,8 @@ python shots.py out=out\film w=3840 h=2160 spp=96          all 792 frames in 4K;
 python shots.py out=out\stills w=3840 h=2160 spp=192 views=views.json   a list of still cameras
 ```
 
-More options: `pick=A:60,E:205` renders single frames, `cam=x,y,z,tx,ty,tz,focal` sets a free
+More options: `scene=` opens a layer on top of the scene, `only=` picks cameras from a `views=` list, `sharp=1` loads every
+texture at full size for 4K close-ups, `pick=A:60,E:205` renders single frames, `cam=x,y,z,tx,ty,tz,focal` sets a free
 camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
 
 ## From frames to a finished video
@@ -124,6 +125,9 @@ master second, so each browser picks the one it can play. The server has to supp
 - Before a long render, take a few small frames from every shot with `pick=`. Moving one prop can block a camera.
 - Plain surfaces stand out next to textured ones. Giving each material a little grain did more for
   the picture than more lights.
+
+For props made from a text prompt, and how one was brought up to this scene's standard, see
+[Text to 3D props](../text-to-3d/).
 
 ## Credits
 

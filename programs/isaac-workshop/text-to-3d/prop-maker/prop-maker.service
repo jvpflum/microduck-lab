@@ -1,0 +1,16 @@
+# ~/.config/systemd/user/prop-maker.service
+[Unit]
+Description=Prop Maker: idea to picture to 3D model
+[Service]
+WorkingDirectory=%h/prop-maker
+Environment=COMFYUI_DIR=%h/ComfyUI
+Environment=PROP_MAKER_NAS=/mnt/3d-models
+ExecStart=%h/prop-maker/venv/bin/python -B %h/prop-maker/server.py
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=40
+UMask=0077
+NoNewPrivileges=yes
+OOMScoreAdjust=900
+[Install]
+WantedBy=default.target
