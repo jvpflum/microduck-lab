@@ -14,6 +14,7 @@ degree turns retain their separate published evidence.
 | [Extended transition recovery](transition-recovery-r1/) | Recovery checks improved from 10/96 to 76/96; race-tail speed/heading still failed | Diagnostic only; synthetic route observations did not prove track rejoining |
 | [Isaac Lab/Newton bridge](isaaclab-v89-parity/) | Repeatable, upright, but CPU-reference path/action gates failed | Migration paused; original MuJoCo-Warp resumed |
 | [Preview-controller campaign](mujoco-warp-push-r1/) | Real GPU learning smoke passed; two fixed training seeds submitted 2026-09-29 | Training/evaluation pending; no new best-model claim |
+| [Text to 3D props](text-to-3d/) | Generated rocking horse compared in 4K with the hand-built Christmas props | Not as good as the hand-built technique; kept as a separate experiment, not used in any scene |
 
 Parallel worlds are not independent training seeds. GPU course results and
 authoritative CPU skating/trick results use distinct evaluation contracts and
