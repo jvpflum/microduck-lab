@@ -39,6 +39,9 @@ class Flow:
             t = s.t[0] - (k + .5) * dt; a = min(max(np.searchsorted(-np.array(s.t), -t) - 1, 0), len(s.t) - 2); f = np.clip((s.t[a] - t) / (s.t[a] - s.t[a + 1]), 0, 1); c = [(X - XO) / s.h - .5, np.mod(Y + WY / 2, WY) / s.h - .5]
             U = [sum(w * map_coordinates(s.g[b][m], c, order=1, mode='grid-wrap') for b, w in ((a, 1 - f), (a + 1, f))) for m in (0, 1)]; X -= U[0] * dt; Y -= U[1] * dt
         return X, Y
+_w = np.random.default_rng(17); _W = [(2 * math.pi / l * np.array((math.cos(t), math.sin(t))), p, s * l / 2 / math.pi) for l, t, p, s in zip(np.exp(_w.uniform(math.log(.016), math.log(.085), 34)), _w.uniform(0, 2 * math.pi, 34), _w.uniform(0, 2 * math.pi, 34), _w.uniform(.0015, .0042, 34))]
+def still(x, y):   # tiny waves that run every way over thin, quiet water; wavelengths 2 to 8 cm, slope about 0.01
+    return sum(a * np.sin(k[0] * x + k[1] * y + p) for k, p, a in _W)
 class Swash:
     """The thin sheet that runs up the sand. The solver's 2 cm cells are too coarse for it, so its last stretch is a height field with a smooth, rounded front."""
     def __init__(s, q, back=.42, h=.02, seed=6):
@@ -48,8 +51,8 @@ class Swash:
     def edge(s, y): return np.interp(np.mod(np.asarray(y) + WY / 2, WY), np.r_[s.y - s.y[0] + s.h / 2, WY + s.h / 2], np.r_[s.e, s.e[:1]])
     def depth(s, x, y): return map_coordinates(s.D, [(x - XO) / s.h - .5, np.mod(y + WY / 2, WY) / s.h - .5], order=1, mode='grid-wrap')
     def height(s, x, y):   # water level over the sheet; the front is as round as a real one, about 3 mm high
-        d = np.clip(s.depth(x, y), .0030, .06); t = np.maximum(s.edge(y) - x, 0); return shore.bed(x, y) + np.minimum(d, np.sqrt(t * .0030) + t * .05) * ramp(t, -.001, .004)
-    def sheet(s, y0, y1, hy=.006, nx=110):
+        d = np.clip(s.depth(x, y), .0030, .06); t = np.maximum(s.edge(y) - x, 0); return shore.bed(x, y) + np.minimum(d, np.sqrt(t * .0011) + t * .04) * ramp(t, -.001, .004) + still(x, y) * ramp(t, .004, .06)
+    def sheet(s, y0, y1, hy=.0032, nx=190):
         y = np.arange(y0, y1 + hy / 2, hy); t = np.linspace(0, 1, nx) ** 1.8; Y, T = np.meshgrid(y, t, indexing='ij'); X = s.edge(Y) - (s.back + .01) * T; return np.dstack([X, Y, s.height(X, Y) - .0006 * (T < 1e-6)])
 def surface(q, oc, sw, fl, tiles=(-1, 0, 1)):
     """The simulated strip and its copies, welded where they meet, with the open sea's chop fading in offshore."""
@@ -92,15 +95,17 @@ def whip(q, sw, x0=-7., x1=3.2, h=.0105, seed=4):
         if k.sum() < 2000: continue
         s = (nx, m + 2 * pad + 1, nz); i = np.stack([(p[k, 0] - x0) / h, yy[k], (p[k, 2] - z0) / h], 1).astype(int); ok = ((i >= 0) & (i < s)).all(1); i = i[ok]; C = np.bincount(np.ravel_multi_index(i.T, s), w[k][ok], np.prod(s)).reshape(s).astype(np.float32); C = gaussian_filter(C, 1.5)
         if ref is None: ref = float(np.percentile(C[C > .05], 88)); print('[sea] whip density', ref, flush=True)
-        C /= ref; I = [np.arange(s[0]) % n, (np.arange(s[1]) + j0 - pad) % n, np.arange(s[2]) % n]; B = bil[np.ix_(*I)].astype(np.float32); X_ = (x0 + (np.arange(nx) + .5) * h)[:, None, None]; C = np.log(C + .02) + .95 * (B - .35) + .55 - .75 * ramp(X_, -.6, .9) - 1.1 * ramp(X_, .5, 1.3); C[0] = C[-1] = -3; C[:, :, 0] = C[:, :, -1] = -3
+        C /= ref; I = [np.arange(s[0]) % n, (np.arange(s[1]) + j0 - pad) % n, np.arange(s[2]) % n]; B = bil[np.ix_(*I)].astype(np.float32); X_ = (x0 + (np.arange(nx) + .5) * h)[:, None, None]; C = np.log(C + .02) + .95 * (B - .35) + .55 - .75 * ramp(X_, -.6, .9) - 1.1 * ramp(X_, .5, 1.3) - 3. * (1 - ramp(sw.edge(y0 + (np.arange(s[1]) - pad) * h)[None, :, None] - X_, .12, .60)) * ramp(X_, .3, .9); C[0] = C[-1] = -3; C[:, :, 0] = C[:, :, -1] = -3
         mc = wp.MarchingCubes(*s, device='cuda:0'); mc.surface(wp.array(-C, dtype=float, device='cuda:0'), 0.); V = mc.verts.numpy().astype(np.float64); F = mc.indices.numpy().reshape(-1, 3)
         if not len(F): continue
         c = V[F].mean(1)[:, 1]; F = F[(c >= pad) & (c < pad + m)]; u = np.unique(F); mm = np.full(len(V), -1); mm[u] = np.arange(len(u)); V, F = V[u], mm[F]
-        nc, lb = connected_components(coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(V),) * 2), False); F = F[np.bincount(lb)[lb[F[:, 0]]] > 60]; V = smooth(V, F, np.ones(len(V)), 2); V = np.c_[x0 + V[:, 0] * h, y0 + (V[:, 1] - pad) * h, z0 + V[:, 2] * h]; lv = shore.bed(V[:, 0], V[:, 1]) + sw.depth(V[:, 0], V[:, 1]); t = np.maximum(sw.edge(V[:, 1]) - V[:, 0], 0); k = 1 - ramp(V[:, 0], -.4, 1.0) * (1 - .12 - .22 * ramp(t, .15, 1.2)); hi = V[:, 2] - lv; V[:, 2] = lv + np.where(hi > 0, hi * k, hi); out.append((V, F))   # foam that has run up the sand lies low
+        nc, lb = connected_components(coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(V),) * 2), False); F = F[np.bincount(lb)[lb[F[:, 0]]] > 60]
+        if not len(F): continue
+        V = smooth(V, F, np.ones(len(V)), 2); V = np.c_[x0 + V[:, 0] * h, y0 + (V[:, 1] - pad) * h, z0 + V[:, 2] * h]; lv = shore.bed(V[:, 0], V[:, 1]) + sw.depth(V[:, 0], V[:, 1]); t = np.maximum(sw.edge(V[:, 1]) - V[:, 0], 0); k = 1 - ramp(V[:, 0], -.4, 1.0) * (1 - .12 - .22 * ramp(t, .15, 1.2)); hi = V[:, 2] - lv; V[:, 2] = lv + np.where(hi > 0, hi * k, hi); out.append((V, F))   # foam that has run up the sand lies low
     return out
-def froth_dots(V, F, share, n, rng, lift, eye):
+def froth_dots(V, F, share, n, rng, lift, eye, seat=.4):
     """n candidate bubbles on a surface, more of them close to a camera, kept where share(points, triangle, weights) says so. Returns positions and radii."""
-    T = V[F]; c = T.mean(1); A = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2; d = np.min([np.linalg.norm(c - np.array(e), axis=1) for e in eye], 0).clip(.5, 30); rad = .00042 * np.maximum(d, .75) ** .9; w = A / rad ** 2; i = np.searchsorted(np.cumsum(w) / w.sum(), rng.random(n)).clip(0, len(F) - 1); a, b = np.sqrt(rng.random(n)), rng.random(n); W = np.stack([1 - a, a * (1 - b), a * b], 1); P = (T[i] * W[..., None]).sum(1); s = share(P, i, W); k = rng.random(n) < s; N = np.cross(T[i[k], 1] - T[i[k], 0], T[i[k], 2] - T[i[k], 0]); N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; R = rad[i[k]] * (.45 + 1.1 * rng.random(k.sum()) ** 3); return (P[k] + N * (lift * rng.random(k.sum()) ** 2 * s[k] + R * .4)[:, None]).astype(np.float32), R.astype(np.float32)
+    T = V[F]; c = T.mean(1); A = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2; d = np.min([np.linalg.norm(c - np.array(e), axis=1) for e in eye], 0).clip(.5, 30); rad = .00042 * np.maximum(d, .75) ** .9; w = A / rad ** 2; i = np.searchsorted(np.cumsum(w) / w.sum(), rng.random(n)).clip(0, len(F) - 1); a, b = np.sqrt(rng.random(n)), rng.random(n); W = np.stack([1 - a, a * (1 - b), a * b], 1); P = (T[i] * W[..., None]).sum(1); s = share(P, i, W); k = rng.random(n) < s; N = np.cross(T[i[k], 1] - T[i[k], 0], T[i[k], 2] - T[i[k], 0]); N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; R = rad[i[k]] * (.45 + 1.1 * rng.random(k.sum()) ** 3); return (P[k] + N * (lift * rng.random(k.sum()) ** 2 * s[k] + R * seat)[:, None]).astype(np.float32), R.astype(np.float32)
 def caustics(V, F, sun, h=.008):
     """Send sunlight down through the water surface (Snell, Fresnel) and collect it on the sand. 1 = as bright as the same sand with flat, clear air above."""
     k = (np.abs(V[F[:, 0], 1]) < shore.WY / 2 + .6) & (V[F[:, 0], 0] > -9.5); T = V[F[k]].astype(np.float64); c = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); A = np.linalg.norm(c, axis=1) / 2; ok = A > 1e-10; T, c, A = T[ok], c[ok], A[ok]; n = c / (2 * A)[:, None]; n *= np.sign(n[:, 2:3] + 1e-12); L = -np.asarray(sun, float); ci = -(n @ L); ok = ci > .02; T, n, A, ci = T[ok], n[ok], A[ok], ci[ok]

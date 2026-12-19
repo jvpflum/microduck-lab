@@ -15,6 +15,10 @@ def main():
         app.update()
         if k > 40 and c.get_stage_loading_status()[2] == 0: break
     S = c.get_stage(); S.SetEditTarget(Usd.EditTarget(S.GetSessionLayer())); V3 = Gf.Vec3d; put(); print('[r] loaded %.0fs' % (time.time() - T0), flush=True)
+    if 'cs' in a:
+        for p in Usd.PrimRange(S.GetPseudoRoot()):
+            for q in (p.GetAttributes() if p.GetTypeName() == 'Shader' else []):
+                if q.GetTypeName() == Sdf.ValueTypeNames.Asset and q.GetName().startswith('inputs:'): q.SetColorSpace(a['cs'])
     if 'sun' in a: UsdLux.DistantLight(S.GetPrimAtPath('/World/Sun')).GetIntensityAttr().Set(f_('sun', 0))
     if 'sky' in a: UsdLux.DomeLight(S.GetPrimAtPath('/World/Sky')).GetIntensityAttr().Set(f_('sky', 0))
     if 'dome' in a: S.GetPrimAtPath('/World/Sky').GetAttribute('xformOp:rotateZ').Set(f_('dome', 0))

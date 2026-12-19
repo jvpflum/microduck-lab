@@ -37,7 +37,9 @@ set is lifted 8 m because the renderer tints what lies below zero.
 - **Foam moves with the water.** `sea.py` follows the surface back through the saved frames, so the lace is
   stretched and torn the way the flow went.
 - **The run-up** is a height field with a rounded front, because the last few millimetres of water are thinner
-  than the solver's 2.2 cm cells.
+  than the solver's 2.2 cm cells. Thin water carries small ripples that run every way and is very slightly rough, so
+  reflections wobble instead of smearing. The bubbles on it sit in the surface. Bubbles that float above a flat mirror
+  each draw a long vertical reflection, and together those looked like icicles.
 - **The open sea** is an FFT ocean with a JONSWAP wind spectrum: swell to the horizon, chop and fine ripples.
 - **Light in the water.** The surface refracts (index 1.333) and the water absorbs and scatters light inside, so a thin lip
   glows turquoise and thick water goes deep green. `sea.py` traces sunlight down through the surface and paints the
@@ -46,7 +48,16 @@ set is lifted 8 m because the renderer tints what lies below zero.
 ### The sand and rocks
 
 Displaced sand with wind ripples, dunes, webbed three-toed prints along the path each duck walked, and a tide line
-with weed, shells and pebbles. Sand goes from dry to damp to mirror-wet towards the water. The rocks are layered, with a dark wet foot.
+with weed, shells and pebbles. Sand goes from dry to damp to mirror-wet towards the water.
+
+Three values on the sand mesh control the wet look: `wet` darkens it, `gloss` says how whole the film of water is, from a soft
+mirror at the water's edge to matte at the tide line, and `pud` marks standing water in prints and hollows. Where the film is
+whole it lies smoothly over grains and small ridges. Sand under water gets no film of its own, or it would reflect twice.
+Thin threads of water run back to the sea.
+
+The sandcastle stands in a moat of slightly cloudy sea water on levelled ground, with a channel dug towards the sea. Its lower
+part is damp, dark sand with slumped edges and drips, and it dries towards the top (`Castle` in `beach.mdl`).
+ The rocks are layered, with a dark wet foot.
 
 ### What the ducks wear
 
@@ -62,6 +73,8 @@ The deck chair's cloth sags around the points of the duck that sits in it.
 - The water absorbs and scatters more strongly than real sea water, because the whole scene is duck sized. A little
   extra light is also let through by hand (`milk` in `beach.mdl`).
 - Foam cover is raised by hand where the wave has broken, and the front edge of the run-up is always given foam.
+- The moat, the puddles and the threads of water are modelled and do not flow. The caustic light under the thin run-up is
+  exaggerated, and damp sand reflects less than it would in life, so that the low sun does not bleach it.
 - For the view `land`, the breaker behind the camera does not cast its long shadow on the beach.
 
 ## Set it up
@@ -98,8 +111,9 @@ of drawn points (`bubbles=`, `mist=`) under about 8 million in all: with 11 mill
 | `surfer` | The surfer up close |
 | `lounge` | The deck chair from the side |
 | `snorkel` | The wader up close |
+| `moat` | Low over the moat, with the castle in the water |
 
-On an RTX 5090 the simulation takes about 18 minutes, building the sea about 3, and each 4K still at 1024 samples takes TIMES seconds.
+On an RTX 5090 the simulation takes about 18 minutes, building the sea about 5, and each 4K still at 1024 samples takes 84 to 118 seconds.
 
 ## Credits
 

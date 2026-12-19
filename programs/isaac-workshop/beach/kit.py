@@ -13,7 +13,7 @@ def stage(path):
 # ---- materials
 def shader(n, src, sub, inputs):
     m = UsdShade.Material.Define(S, '/World/Looks/' + n); s = UsdShade.Shader.Define(S, '/World/Looks/%s/S' % n); s.SetSourceAsset(src, 'mdl'); s.SetSourceAssetSubIdentifier(sub, 'mdl')
-    for k, (t, v) in inputs.items(): s.CreateInput(k, t).Set(v)
+    for k, (t, v) in inputs.items(): q = s.CreateInput(k, t); q.Set(v); (q.GetAttr().SetColorSpace('raw') if t == F.Asset and any(w in v.path for w in ('ripple', 'still', 'holes', 'bubble_nor')) else None)   # slopes, not colours
     o = s.CreateOutput('out', F.Token)
     for x in (m.CreateSurfaceOutput('mdl'), m.CreateVolumeOutput('mdl'), m.CreateDisplacementOutput('mdl')): x.ConnectToSource(o)
     MAT[n] = m; return m

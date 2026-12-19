@@ -29,5 +29,7 @@ L += .10 * grain(N, 2, 7) + .035 * grain(N, 60, 300); L = np.argsort(np.argsort(
 # rock: coarse sandstone with grain, pits and cracks, one tile = 1.6 m
 w1, w2 = worley(N, 9, 77); k1, k2 = worley(N, 46, 78); crack = np.exp(-(w2 - w1)[(ii + (wx * 30).astype(int)) % N, (jj + (wy * 30).astype(int)) % N] / .028); pit = np.clip(1 - k1[(ii + (vx * 8).astype(int)) % N, jj] * 2.1, 0, 1) ** 1.5 * (grain(N, 2, 8) > .1); bed_ = grain(N, 2, 9) * .4
 g4, g5 = grain(N, 8, 60), grain(N, 60, 500); hr = .9 * g4 + .55 * g5 - 2.6 * crack - 1.6 * pit + bed_; nor('rock_nor', hr, .55); v = .86 + .10 * g4 + .07 * g5 - .42 * crack - .25 * pit; png('rock_dif', np.array((.66, .60, .53)) * np.clip(v, .15, 1.3)[..., None])
+# quiet water: ripples of 8 to 45 mm that run every way, one tile = 0.36 m. Slopes times 12, so that 8 bits are fine enough
+f = np.fft.fftfreq(N, .36 / N) * 2 * math.pi; KV, KU = np.meshgrid(f, f, indexing='ij'); K = np.hypot(KU, KV) + 1e-9; q_ = np.fft.fft2(r.normal(size=(N, N))) * (np.exp(-(np.log(K / 230.) / .45) ** 2 / 2) / K + .35 * np.exp(-(np.log(K / 620.) / .35) ** 2 / 2) / K); sx = np.real(np.fft.ifft2(1j * KU * q_)); sy = np.real(np.fft.ifft2(1j * KV * q_)); k = .012 / math.sqrt((sx.var() + sy.var()) / 2); png('still_nor', np.dstack([.5 - 6 * k * sx, .5 - 6 * k * sy, np.ones_like(sx)]))
 # chunky kelp and dry weed
 print('textures2 done')
