@@ -1,4 +1,5 @@
 # Plays the recorded physics in the Omniverse scene and path traces it. args: out= shots=A,B1 w= h= spp= frames=0,50 (default all) step= still=1
+# bake=viewer_scene.usda (with views=views.json only=<name>): save that posed moment as a scene for the live viewer, no render
 import sys,os,time,json,math
 os.environ['OMNI_KIT_ACCEPT_EULA']='YES'; T0=time.time()
 a=dict(x.split('=',1) for x in sys.argv[1:]); W,HH=int(a.get('w',1280)),int(a.get('h',720)); spp=int(a.get('spp',64)); out=a['out']; os.makedirs(out,exist_ok=True); R=os.environ['XMAS_ROOT']
@@ -220,6 +221,10 @@ def main():
         if nm=='view': eye,tgt,f,fs_,foc=i['eye'],i['tgt'],i['f'],i['fstop'],i.get('focus',i['tgt'])
         if 'cam' in a: c_=[float(z) for z in a['cam'].split(',')]; eye,tgt,f,fs_,foc=c_[:3],c_[3:6],c_[6],9.,c_[3:6]
         tm=time.time(); frame(T,dx,clock,eye,tgt,f,fs_,foc)
+        if a.get('bake'):   # freeze this moment for the live scene viewer: the session layer holds every pose, light and particle
+            bp=os.path.join(R,a['bake']); pz=os.path.splitext(bp)[0]+'_pose.usda'; S.GetSessionLayer().Export(pz)
+            open(bp,'w').write('#usda 1.0\n(\n    subLayers = [@./%s@, @./scene.usdc@]\n    upAxis = "%s"\n    metersPerUnit = %g\n)\n'%(os.path.basename(pz),UsdGeom.GetStageUpAxis(S),UsdGeom.GetStageMetersPerUnit(S)))
+            print('[r] BAKED',bp,flush=True); break
         if n==0:
             for _ in range(8): app.update()
             rep.orchestrator.step(rt_subframes=1)   # the capture tool notes its pass count here, at one pass; lowering the samples earlier makes every frame 4 times slower

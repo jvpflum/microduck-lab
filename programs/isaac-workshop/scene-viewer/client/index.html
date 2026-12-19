@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Microduck Viewer</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <video id="remote-video" playsinline muted autoplay tabindex="-1"></video>
+    <audio id="remote-audio" muted></audio>
+    <div id="capture" tabindex="0" aria-label="Scene view. Click to fly."></div>
+    <div id="reticle"></div>
+  </div>
+
+  <div id="ui">
+    <header class="bar top">
+      <div class="brand"><span class="dot"></span>Microduck Viewer</div>
+      <nav id="scenes" class="chips" aria-label="Scenes"></nav>
+      <div class="spacer"></div>
+      <div id="hud" class="hud" aria-live="off">
+        <span class="metric"><b id="m-stream">–</b><i>stream fps</i></span>
+        <span class="metric"><b id="m-render">–</b><i>render fps</i></span>
+        <span class="metric"><b id="m-rtt">–</b><i>ms</i></span>
+        <span class="metric" id="m-net-wrap"><b id="m-net">–</b><i>Mbps</i></span>
+        <span class="metric"><b id="m-gpu">–</b><i>GB GPU</i></span>
+        <span id="m-mode" class="badge">connecting</span>
+      </div>
+      <button id="btn-panel" class="icon" title="Render settings (R)" aria-label="Render settings">⚙</button>
+    </header>
+
+    <aside id="panel" class="panel" hidden>
+      <h3>Renderer</h3>
+      <div class="seg" id="seg-mode">
+        <button data-v="live" title="RTX real-time only">Live</button>
+        <button data-v="auto" title="Real-time while moving, path traced when still">Auto</button>
+        <button data-v="pt" title="Path traced all the time">Path traced</button>
+      </div>
+      <label class="row">Hero samples <select id="sel-spp"><option>128</option><option>256</option><option>512</option><option>1024</option><option>2048</option></select></label>
+      <div class="seg" id="seg-dlss">
+        <button data-v="0">DLSS Perf</button><button data-v="1">Balanced</button><button data-v="2">Quality</button>
+      </div>
+      <label class="row"><input type="checkbox" id="chk-fg" /> DLSS frame generation</label>
+      <label class="row"><input type="checkbox" id="chk-bloom" /> Bloom</label>
+      <h3>Lens</h3>
+      <label class="row">Focal length <input type="range" id="rng-focal" min="12" max="135" step="1" /><output id="out-focal"></output></label>
+      <label class="row"><input type="checkbox" id="chk-dof" /> Depth of field</label>
+      <label class="row">f-stop <input type="range" id="rng-fstop" min="1.4" max="22" step="0.1" /><output id="out-fstop"></output></label>
+      <label class="row">Focus <input type="range" id="rng-focus" min="0.05" max="20" step="0.01" /><output id="out-focus"></output></label>
+      <label class="row">Exposure <input type="range" id="rng-ev" min="-3" max="3" step="0.1" /><output id="out-ev"></output></label>
+      <h3>Navigation</h3>
+      <div class="seg" id="seg-cam"><button data-v="fly">Fly</button><button data-v="orbit">Orbit</button></div>
+      <label class="row">Speed <input type="range" id="rng-speed" min="-4" max="3" step="0.05" /><output id="out-speed"></output></label>
+      <label class="row">Mouse <input type="range" id="rng-sens" min="0.3" max="3" step="0.05" /><output id="out-sens"></output></label>
+      <label class="row"><input type="checkbox" id="chk-invert" /> Invert look</label>
+      <h3>Stream</h3>
+      <div class="seg" id="seg-res"><button data-v="1080">1080p</button><button data-v="1440">1440p</button><button data-v="native">Retina</button></div>
+    </aside>
+
+    <footer class="bar bottom">
+      <div id="timeline" class="timeline" hidden>
+        <button id="btn-play" class="icon" aria-label="Play">▶</button>
+        <input type="range" id="rng-time" min="0" max="1" step="0.001" value="0" aria-label="Time" />
+      </div>
+      <div class="rail-wrap">
+        <button id="btn-tour" class="pill" title="Glide through every shot (T)">▶ Tour</button>
+        <div id="rail" class="rail" aria-label="Shots"></div>
+        <button id="btn-save" class="pill" title="Save this view as a shot (B)">＋ Save view</button>
+        <button id="btn-shot" class="pill" title="Save a still (P)">◉ Still</button>
+      </div>
+    </footer>
+
+    <div id="hint" class="hint">
+      <b>Click the scene to fly.</b> WASD move · Q/E down/up · Shift fast · scroll speed · O orbit · 1–9 shots · T tour · H hide UI · F fullscreen · Esc release
+    </div>
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" /><circle id="ring-p" cx="50" cy="50" r="44" /></svg></div>
+    <div id="loading-msg">Connecting to the render rig…</div>
+    <div id="loading-sub" class="sub"></div>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

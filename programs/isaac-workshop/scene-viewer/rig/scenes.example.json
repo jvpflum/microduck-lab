@@ -1,0 +1,27 @@
+{
+  "$comment": "Copy to scenes.json on the rig and fill in real paths. scenes.json is not committed.",
+  "default_scene": "xmas",
+  "default_mode": "auto",
+  "live_rendermode": "RealTimePathTracing",
+  "hero_after": 0.6,
+  "hero_spp": 512,
+  "dlss": 2,
+  "shots_dir": "%USERPROFILE%\\mdview\\shots",
+  "scenes": {
+    "xmas": {
+      "name": "Christmas sleigh run",
+      "blurb": "Snowy village, sleigh team, lit rack",
+      "usd": "%USERPROFILE%\\mdxmas\\viewer_scene.usda",
+      "views": "%USERPROFILE%\\mdxmas\\views.json",
+      "speed": 0.5,
+      "settings": {"/rtx/post/bloom/scale": 0.3}
+    },
+    "beach": {
+      "name": "Beach day",
+      "blurb": "Breaking wave, sandcastle and moat",
+      "usd": "%USERPROFILE%\\mdbeach\\viewer_scene.usda",
+      "views": "%USERPROFILE%\\mdbeach\\views.json",
+      "speed": 1.2
+    }
+  }
+}
