@@ -16,6 +16,7 @@ faceplate image or rendered frames. Supply those yourself.
 | 2. Model the sleigh, hats, antlers, harness, presents, cabin | `props.py` | Blender 5.x, headless | `props/*.usdc` |
 | 3. Sculpt the two dogs and grow their coats | `dogs.py` | Python with scikit-image, SciPy, Pillow | `dogs/` |
 | 3b. Draw the knitting, wrapping paper, gingerbread and packed snow | `textures.py` | Python with NumPy, Pillow | `ph/`, copied into `assets/ph/` |
+| 3c. Paint the signs on the train | `signs.py` | Python with Pillow | `sign_*.png`, copied into the working folder |
 | 4. Simulate the sleigh run | `sim.py` | MuJoCo 3.10, ONNX Runtime, the Arena package | `sim/*.npz` |
 | 5. Assemble the stage | `build_scene.py`, which runs `rack.py`, `xmas.py` and `more.py` | Isaac Sim's bundled USD | `scene.usdc`, `rig.json`, `strip.npz` |
 | 6. Play the recording and path trace | `shots.py` | Isaac Sim 6.0.1 | PNG frames |
@@ -87,6 +88,13 @@ camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
   strands 2 to 3 mm long on each dog, over skin painted in the same colors.
 - A knitted scarf needs stitches that follow the scarf. Give the tube its own UVs, sized so a whole
   number of stitches goes round, instead of projecting a photo of fabric.
+- Toys built from plain boxes and cylinders look bland up close, however good the light is. What fixed the
+  train was rounded edges, spoked wheels with rods that move, gold trim, small signs and a different load in
+  each wagon. `rbox`, `ring`, `hair` and `twist` in `more.py` are the builders for this.
+- Wheels that turn at the true speed seem to flicker or run backwards at 25 frames a second. The train's turn
+  at 45% of it, about 17 degrees a frame.
+- For clean candy stripes, twist the mesh so its edges follow the stripe. Coloring the faces of a straight tube
+  leaves a jagged line.
 - Plain surfaces stand out next to textured ones. Giving each material a little grain did more for
   the picture than more lights.
 

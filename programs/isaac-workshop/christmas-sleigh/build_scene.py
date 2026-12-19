@@ -197,7 +197,7 @@ def line(a,b,sag,n=24): t=np.linspace(0,1,n)[:,None]; q=np.array(a)*(1-t)+np.arr
 col=['PaperRed','PaperGreen','PaperWhite','PaperBlue','PaperGold']; rib=['Gold','Gold','SleighRed','Gold','SleighRed']
 for k,(g,c) in enumerate(zip([5,0,2,1,3,4,0,4,4,3,1,4],[0,3,1,4,0,2,1,4,0,3,2,1])): prop('/World/Gift%d'%k,'gift%d'%g,Gf.Matrix4d(1),{'Paper':col[c],'Ribbon':rib[c]})
 # ---------- trackside
-for k,(x,y,rz,ry) in enumerate([(.28,.46,200,4),(.98,.47,170,-5),(1.68,.44,215,6),(-1.45,.47,150,-4),(-2.15,.45,190,5),(2.4,.46,160,-4)]): prop('/World/Cane%d'%k,'cane',trs((x,y,float(H(x,y))),rz,.95,ry))
+for k,(x,y,rz,ry) in enumerate([(.28,.46,200,4),(.98,.47,170,-5),(2.07,.47,215,6),(-1.45,.47,150,-4),(-2.15,.45,190,5),(2.4,.46,160,-4)]): prop('/World/Cane%d'%k,'cane',trs((x,y,float(H(x,y))),rz,.95,ry))
 def lamp(path,x,y,h,s,rz,I):
     z=float(H(x,y))-.012; xf(path,trs((x,y,z),rz,s)); g=UsdGeom.Xform.Define(S,path+'/g'); g.AddScaleOp().Set(Gf.Vec3f(.01)); g.GetPrim().GetReferences().AddReference(u(A+r'\nv\Assets\ArchVis\Residential\Decor\CandleHolders\BronzeLantern.usd')); xf(path+'/fl',trs((0,0,.137),s=1)); f=sph('Flame',14)(path+'/fl/f'); UsdGeom.Xformable(S.GetPrimAtPath(path+'/fl/f')).AddScaleOp().Set(Gf.Vec3f(.006,.006,.016)); l=UsdLux.SphereLight.Define(S,path+'/fl/L'); l.CreateRadiusAttr(.012); l.CreateIntensityAttr(I); l.CreateColorAttr(Gf.Vec3f(1,.50,.17)); l.AddTranslateOp().Set(V3(0,0,.03))
 lamp('/World/Lamp0',.58,.43,0,.75,15,160000); lamp('/World/Lamp1',-1.12,.52,0,.8,40,160000); lamp('/World/Lamp2',-.62,-.70,0,.62,-20,90000)

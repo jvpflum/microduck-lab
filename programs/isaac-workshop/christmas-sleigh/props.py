@@ -195,12 +195,12 @@ save('harness')
 
 # ---- candy cane: stripes are real geometry subsets
 reset()
-P=catmull([(0,0,-.05),(0,0,.10),(0,0,.20),(0,0,.262),(.010,0,.292),(.037,0,.312),(.066,0,.298),(.076,0,.268)],30); n=48; r=.0125; v=[];f=[];mi=[]; L=0
+P=catmull([(0,0,-.05),(0,0,.10),(0,0,.20),(0,0,.262),(.010,0,.292),(.037,0,.312),(.066,0,.298),(.076,0,.268)],90); n=48; r=.0125; v=[];f=[];mi=[]; L=0
 for i,p in enumerate(P):
     d=(P[min(i+1,len(P)-1)]-P[max(i-1,0)]).normalized(); u=Vector((0,1,0)); e=u.cross(d).normalized(); L+=(p-P[i-1]).length if i else 0
-    for j in range(n): a=2*math.pi*j/n; v.append(tuple(p+(e*math.cos(a)+u*math.sin(a))*r))
+    for j in range(n): a=2*math.pi*(j/n-L/.042); v.append(tuple(p+(e*math.cos(a)+u*math.sin(a))*r))
     if i:
-        for j in range(n): f.append(((i-1)*n+j,(i-1)*n+(j+1)%n,i*n+(j+1)%n,i*n+j)); mi.append(1 if ((L/.042+j/n)%1)<.46 else 0)
+        for j in range(n): f.append(((i-1)*n+j,(i-1)*n+(j+1)%n,i*n+(j+1)%n,i*n+j)); mi.append(1 if j/n<.46 else 0)
 o=mesh('cane',v,f,'CandyWhite'); o.data.materials.append(mat('CandyRed')); o.data.polygons.foreach_set('material_index',mi); ball('tip',tuple(P[-1]),r,'CandyWhite'); save('cane')
 
 # ---- cabin, 5 m wide, glowing windows

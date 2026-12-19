@@ -132,17 +132,18 @@ def main():
         own('/World/Snowman',rot((1,0,0),2.2*math.sin(math.pi*bt/2)))
         for s,e in((-1,0),(1,2)):
             M=rot((1,0,0),s*(16+20*math.sin(math.pi*bt)) if s>0 else 5*math.sin(math.pi*bt/2),(.01,s*.095,.355))
-            for n_ in('arm%d'%e,'f%d_0'%e,'f%d_1'%e): rel('/World/Snowman/'+n_,M)
+            for n_ in('arm%d'%e,'f%d_0'%e,'f%d_1'%e,'mi%d'%e,'th%d'%e,'cf%d'%e): rel('/World/Snowman/'+n_,M)
         for k in range(3):
             own('/World/Nut%d'%k,rot((0,0,1),5*math.sin(math.pi*bt/2+k)))
             for s in(-1,1):
                 M=rot((0,1,0),-24*s*math.sin(math.pi*bt+k)-10,(0,s*.060,.285))
-                for n_ in('arm%d','hand%d'): rel('/World/Nut%d/'%k+n_%(s+1),M)
+                for n_ in('arm%d','hand%d','cuff%d','cufg%d'): rel('/World/Nut%d/'%k+n_%(s+1),M)
         SG.Set(float(4200*(.75+.55*math.sin(C*3.1)**2)+sum(9000*math.exp(-2.5*(C-c1)) for _,c1,_,at,_ in SHOW if C>=c1)))
         w=np.maximum(0,np.sin(gp+C*gw))**10; k=w>.05; GLT.set(GLP[k],gs[k]*w[k])
         ag=((C*.62+sa_)%1)*1.6; l=ag/1.6; puff=np.floor((C-ag)*3.2); off=np.sin(puff*12.9)*.012
         p=np.c_[tx+STK[0]-.30*ag+sj[:,0]*(.004+.026*l),STK[1]+off*l+sj[:,1]*(.004+.026*l),STK[2]+.17*ag**.75+sj[:,2]*(.004+.022*l)]; STEAM.set(p,ss*np.sin(np.pi*np.minimum(1,l*1.02+.03))**.5+1e-5)
     MI={n:UsdShade.Shader(S.GetPrimAtPath('/World/Looks/Bulb%s/S'%n)).GetInput('emissive_intensity') for n in('Red','Green','Gold','Blue')}; LG=[UsdShade.Shader(S.GetPrimAtPath('/World/Looks/%s/S'%n)).GetInput('emissive_intensity') for n in('LedBlue','LedGreen')]; FL=[(UsdLux.SphereLight(S.GetPrimAtPath('/World/Lamp%d/fl/L'%k)),I) for k,I in((0,160000.),(1,160000.),(2,90000.))]
+    WHL=[str(q.GetPath()) for q in Usd.PrimRange(S.GetPrimAtPath('/World/Train')) if q.GetName().startswith('wh')]; ROD=[str(q.GetPath()) for q in Usd.PrimRange(S.GetPrimAtPath('/World/Train')) if q.GetName().startswith('rod')]
     cam=UsdGeom.Camera.Define(S,'/World/Film'); cam.CreateHorizontalApertureAttr(36.); cam.CreateVerticalApertureAttr(20.25); cam.CreateClippingRangeAttr(Gf.Vec2f(.02,400)); cop=cam.AddTransformOp()
     def frame(T,dx,clock,eye,tgt,f,fs_,foc,gift10=True):
         o=Gf.Matrix4d().SetTranslate(V3(-dx,0,0)); du=lerp(D['duck'],T); TRK=[mat(p)*o for p in du]
@@ -157,8 +158,13 @@ def main():
         TR.to(T); g=T-TB; w=(g>0)&(g<1.0); p=P0[w]+V0[w]*g[w,None]; p[:,2]-=4.6*g[w]**2; k2=p[:,2]>.001; p=p[k2]; p[:,0]-=dx; spray.set(p,SC[w][k2])
         C=clock; p=f0+fv*C; p[:,0]+=.02*np.sin(fw*C+fp)-.16*math.sin(C*.55)-.05*math.sin(C*1.7+1); p[:,1]+=.02*np.cos(fw*C*.8+fp); p[:,0]=(p[:,0]+3.6)%8.2-3.6; p[:,1]=(p[:,1]+2.4)%6.6-2.4; p[:,2]%=2.7; k3=np.linalg.norm(p-np.array(eye),axis=1)>.30; fall.set(p[k3],fs[k3])
         tz=S.GetPrimAtPath('/World/Train').GetAttribute('xformOp:transform:m').Get() if TRN[0] is None else TRN[0]; TRN[0]=tz; setm('/World/Train',Gf.Matrix4d().SetTranslate(V3(-2.4+(clock*.34+1.0)%6.2,tz[3][1],tz[3][2])))
+        ang=-(clock*.34)/.0205*.45   # wheels and rods turn with the train, slowed so the spokes never strobe at 25 fps
+        for p_ in WHL: own(p_+'/r',rot((0,0,1),math.degrees(ang)))
+        for p_ in ROD: own(p_,Gf.Matrix4d().SetTranslate(V3(.0095*math.cos(ang),0,.0095*math.sin(ang))))
+        px_,pz_=.004+.0095*math.cos(ang),.0205+.0095*math.sin(ang); dz_=.0285-pz_; xh_=px_+math.sqrt(.022**2-dz_**2)
+        for n_ in(0,2): setm('/World/Train/L/pis%d'%n_,Gf.Matrix4d().SetTranslate(V3(xh_,0,0))); setm('/World/Train/L/con%d'%n_,rot((0,1,0),-math.degrees(math.asin(dz_/.022)))*Gf.Matrix4d().SetTranslate(V3(px_,0,pz_)))
         for k,(n,m) in enumerate(MI.items()): m.Set(float(3200*(.55+.75*(.5+.5*math.sin(2*math.pi*(C*.55+k/4)))**1.5)))
-        magic(T,dx,C); finale(C); tx_=-2.4+(clock*.34+1.0)%6.2; STK[1]=tz[3][1]; STK[2]=tz[3][2]+.098; party(C,tx_)
+        magic(T,dx,C); finale(C); tx_=-2.4+(clock*.34+1.0)%6.2; STK[1]=tz[3][1]; STK[2]=tz[3][2]+.112; party(C,tx_)
         for k,(rz_,px,py) in enumerate(((-122,.94,.67),(-116,1.23,.70))):   # the dogs watch the sleigh go by and wag their tails
             p_=VW.get('look') or SM.Transform(V3(.35,0,.2)); yw=math.degrees(math.atan2(p_[1]-py,p_[0]-px))-rz_; yw=(yw+180)%360-180; yw=max(-38,min(38,yw*.6)); ro=6*math.sin(C*.9+k*2.1)+3*math.sin(C*2.1+k); setm('/World/Dog%d/head'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(1,0,0),ro)*Gf.Rotation(V3(0,1,0),-3+2*math.sin(C*1.3+k))*Gf.Rotation(V3(0,0,1),yw))*Gf.Matrix4d().SetTranslate(V3(.018,0,.196)))
             setm('/World/Dog%d/tail'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(0,0,1),32*math.sin(C*13+k*1.7)))*Gf.Matrix4d().SetTranslate(V3(-.122,0,.046)))
