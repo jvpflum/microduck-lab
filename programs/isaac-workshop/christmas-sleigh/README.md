@@ -21,6 +21,7 @@ faceplate image or rendered frames. Supply those yourself.
 | 5. Assemble the stage | `build_scene.py`, which runs `rack.py`, `xmas.py` and `more.py` | Isaac Sim's bundled USD | `scene.usdc`, `rig.json`, `strip.npz` |
 | 6. Play the recording and path trace | `shots.py` | Isaac Sim 6.0.1 | PNG frames |
 | 7. Score and edit | `mix.py`, `title.html`, `edit.sh` | Python, a browser, ffmpeg | the finished video |
+| 8. Make copies to share | `export.sh` | ffmpeg | LinkedIn, 4K HEVC and 1080p versions |
 
 **The motion is simulated.** Each of the five pulling ducks runs the Arena walking policy at
 50 Hz on 200 Hz MuJoCo physics, with the same torque-motor servo model as the Arena. The traces
@@ -62,6 +63,26 @@ python shots.py out=out\stills w=3840 h=2160 spp=192 views=views.json   a list o
 More options: `pick=A:60,E:205` renders single frames, `cam=x,y,z,tx,ty,tz,focal` sets a free
 camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
 
+## From frames to a finished video
+
+The card is six shots, 792 frames at 25 frames a second, 31.68 seconds.
+
+1. **Titles.** Open `title.html#a` and `title.html#b` in headless Chrome with a transparent background. For 4K
+   frames use a 1920x1080 window at twice the pixel density, or the text does not match the frames:
+   `chrome --headless --default-background-color=00000000 --force-device-scale-factor=2 --window-size=1920,1080 --screenshot=title_a.png "file:///.../title.html#a"`
+2. **Sound.** `mix.py` writes `mix.wav`: the generated music, bells and quacks with the voiceover on top.
+   `edit.sh` levels it to -16 LUFS.
+3. **Edit.** Put the frames in `film/` and run `CRF=12 OUT=card-master.mp4 sh edit.sh`. Keep this master.
+4. **Copies.** `sh export.sh card-master.mp4` makes all three. Always export from the master, not from another copy.
+
+Falling snow and twinkling lights are hard to compress. Against one original frame, the master measured
+38.8 dB, the 125 MB 4K copy 36.3 dB, and a copy squeezed to 19 MB only 27.0 dB, with blocks in the scarves and snow.
+For sharing, send a link to a big file instead of a small file. Social sites normally compress a video again, so upload
+the largest version they accept.
+
+For a private watch page, one HTML file with a `<video>` element is enough. List the HEVC copy first and the H.264
+master second, so each browser picks the one it can play. The server has to support range requests, or seeking fails.
+
 ## Things worth knowing
 
 - Build at real size in metres with Z up. A MicroDuck is about 25 cm tall, so depth of field and
@@ -95,6 +116,10 @@ camera, `gum=`, `spark=`, `night=`, `bloom=` and `glow=` tune the lights.
   at 45% of it, about 17 degrees a frame.
 - For clean candy stripes, twist the mesh so its edges follow the stripe. Coloring the faces of a straight tube
   leaves a jagged line.
+- A 4K render takes hours, so start it as its own process on the render machine, not through a remote shell. The
+  first long render died with the connection. `shots.py` skips frames that exist, so running it again continues.
+- Two 4K renders at once ran out of memory on a 32 GB card. Check that the GPU is free first.
+- Before a long render, take a few small frames from every shot with `pick=`. Moving one prop can block a camera.
 - Plain surfaces stand out next to textured ones. Giving each material a little grain did more for
   the picture than more lights.
 
