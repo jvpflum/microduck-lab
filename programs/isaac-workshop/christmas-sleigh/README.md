@@ -5,6 +5,8 @@ Santa, on a sleigh full of presents through a snowy forest. It is a holiday vide
 **not** a locomotion result. It sits next to the [Halloween seasonal work](../SEASONAL_THEMES.md)
 but shares no code with it: Halloween overlays an existing attic, this set is built from nothing.
 
+There is also a [browser game](browser-game/README.md) made from this scene.
+
 Nothing here downloads or ships the robot model, NVIDIA assets, Poly Haven files, the rack
 faceplate image or rendered frames. Supply those yourself.
 

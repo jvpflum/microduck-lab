@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Microduck Sleigh Run</title>
+<meta name="claude:search" content="A 3D browser driving game. Steer a Santa duck's sleigh, pulled by five small robot ducks, through a snowy forest at night with keyboard or touch. Make three trips to collect lost presents, jump the ramps, dodge rolling snowballs, and race back to the arch by the red server rack. Christmas lights, gumdrops, dogs, penguins, a toy train and Jingle Bells.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Taviraj:ital,wght@0,600;1,700&family=Figtree:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff8ec;--red:#b3131b;--gold:#ffc65c;--night:#0a1330}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:500 16px/1.45 Figtree,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{display:block}#view{position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;inset:14px 16px auto;display:flex;gap:18px;align-items:flex-start;pointer-events:none;text-shadow:0 1px 6px #000a}
+#hud b{display:block;font:600 30px/1 Taviraj,Georgia,serif;font-variant-numeric:tabular-nums}
+#hud span{font-size:14px;white-space:nowrap}#map{margin-left:auto;width:132px;height:132px}
+#dash{width:110px;height:10px;border-radius:5px;background:#0008;overflow:hidden;margin:11px 0 9px}#dash i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:0 50%}
+#say{position:fixed;top:21%;left:0;right:0;text-align:center;font:italic 700 clamp(22px,4vw,38px)/1.1 Taviraj,Georgia,serif;text-shadow:0 2px 14px #000c;opacity:0;transition:opacity .25s;pointer-events:none;padding:0 16px}
+#card{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(18px,4vw,52px);background:linear-gradient(to top,#060b1eee,#060b1eb0 42%,#060b1e00 74%);overflow:auto}
+#card h1{font:italic 700 clamp(34px,5.4vw,52px)/1.02 Taviraj,Georgia,serif;margin:0 0 8px;text-wrap:balance}
+#card p{margin:0 0 16px;max-width:56ch}#keys{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 18px;font-size:15px}
+kbd{font:700 13px Figtree,system-ui;background:#fff2;border-radius:5px;padding:2px 7px;margin-right:5px}
+button{font:700 18px Figtree,system-ui,sans-serif;color:var(--ink);border:0;cursor:pointer}
+#go{background:var(--red);border-radius:10px;min-height:52px;padding:0 30px;align-self:flex-start}#go:disabled{opacity:.65;cursor:progress}#go:hover:enabled{background:#cf1a23}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#pad{position:fixed;inset:auto 14px 18px;display:none;justify-content:space-between;align-items:flex-end;pointer-events:none}#pad div{display:flex;gap:10px}
+#pad button{pointer-events:auto;width:66px;height:66px;border-radius:50%;background:#0a1330a8;font-size:15px;touch-action:none}
+.touch #pad.on{display:flex}.touch #keys{display:none}
+#mute{position:fixed;right:16px;top:156px;background:#0a133090;border-radius:8px;min-height:44px;padding:0 12px;font-size:14px}
+#pts{position:fixed;left:16px;top:78px;pointer-events:none;text-shadow:0 1px 6px #000a;display:flex;gap:12px;align-items:baseline}#score{font:600 30px/1 Taviraj,Georgia,serif;font-variant-numeric:tabular-nums;color:var(--gold)}#mult{font-size:20px}#pow{font-weight:700;font-size:15px;white-space:pre}
+#combo{position:absolute;left:0;right:0;top:36px;height:4px;border-radius:2px;background:#0006;overflow:hidden}#combo i{display:block;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:0 50%}
+.pop{position:fixed;transform:translate(-50%,0);font:700 20px Figtree,system-ui;color:var(--gold);text-shadow:0 1px 6px #000c;opacity:0;pointer-events:none;white-space:nowrap}.pop.go{animation:pop 1.1s ease-out}@keyframes pop{0%{opacity:0;transform:translate(-50%,10px)}15%,60%{opacity:1}100%{opacity:0;transform:translate(-50%,-46px)}}
+@media(prefers-reduced-motion:reduce){.pop.go{animation-name:popr}}@keyframes popr{0%,80%{opacity:1}100%{opacity:0}}
+#res{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 16px}#res span{display:block;font-size:14px}#res b{font:600 22px/1.2 Taviraj,Georgia,serif}
+#eggs{margin:0 0 18px;font-size:15px}#eggs summary{cursor:pointer;min-height:32px;line-height:32px;width:max-content}#eggs ul{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:4px 22px;max-width:700px}#eggs .on{color:var(--gold);font-weight:700}
+#hi{color:var(--gold);font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:560px){#pad{inset-inline:10px}#pad div{gap:7px}#pad button{width:60px;height:60px;font-size:14px}#map{width:96px;height:96px}#mute{top:118px}#hud{gap:13px}#hud b{font-size:25px}#dash{width:74px;margin:8px 0 7px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="view" aria-label="3D view of the sleigh in the snow"></canvas>
+<div id="hud" hidden><div><b id="n">0 / 12</b><span id="trip">presents</span></div><div><b id="t">0:00</b><span id="best">time</span></div><div><div id="dash"><i></i></div><span>dash</span></div><canvas id="map" width="264" height="264" aria-label="Map of the trail and the presents"></canvas></div>
+<div id="pts" hidden><b id="score">0</b><b id="mult">x1</b><span id="pow"></span><div id="combo"><i></i></div></div>
+<button id="mute" hidden>Sound on</button>
+<div id="say" role="status"></div>
+<div id="pad"><div><button data-k="left" aria-label="Steer left">Left</button><button data-k="right" aria-label="Steer right">Right</button></div><div><button data-k="quack">Quack</button><button data-k="down">Brake</button><button data-k="dash">Dash</button></div></div>
+<main id="card"><h1 id="h">Microduck Sleigh Run</h1><p id="p">Three trips round the forest, twelve presents each. Pick them all up and drive back through the arch by the red rack. The gold arrow points to the nearest one. Jump the ramps, grab stars to refill your dash, and quack to clear the penguins. Keep scoring to build a combo up to x5. A crash breaks it and knocks a present loose.</p>
+<div id="keys"><span><kbd>← →</kbd>or<kbd style="margin-left:5px">A D</kbd>steer</span><span><kbd>↓</kbd>brake</span><span><kbd>Space</kbd>dash</span><span><kbd>Q</kbd>quack</span><span><kbd>C</kbd>camera</span><span><kbd>P</kbd>pause</span><span><kbd>R</kbd>restart</span></div>
+<p id="hi" hidden></p><div id="res" hidden></div><details id="eggs" hidden><summary>Secrets</summary><ul></ul></details>
+<button id="go" disabled>Loading the forest</button></main>
+<script type="module" src="game.js"></script>
+</body></html>
