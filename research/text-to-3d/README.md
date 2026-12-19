@@ -1,12 +1,14 @@
 # Text to 3D props: an experiment
 
-**Outcome: not as good as our original technique.** The props in the
+**Outcome: fully generated props were not as good as our original technique. A generated body with hand-built
+tack worked pretty well.** That mix is the part worth using again, for carved or organic shapes. The props in the
 [Christmas sleigh scene](../../programs/isaac-workshop/christmas-sleigh/) are modeled by hand in code and
-Blender, and that stays the way we make them. Nothing in this folder is used in that scene, its film or its games.
+Blender, and that stays our main way to make them. Nothing in this folder is used in that scene, its film or its games.
 
 We wanted to know if typing an idea could give us props as good as the snowman and the sled. We built a small
 web page for it, the Prop Maker, and tested one hard case, a rocking horse, in 4K beside the hand-built props.
-Even after a polish pass, the hand-built props looked best. This folder keeps the code and what we learned.
+The fully generated horse still looked weaker after a polish pass. Generating only the body, then building the
+saddle, straps and rockers by hand in code, held up much better. This folder keeps the code and what we learned.
 
 No model weights, textures, generated models, rendered frames or private addresses are in this folder.
 
@@ -83,12 +85,12 @@ sudo tailscale serve --bg --https=9458 unix:$HOME/prop-maker/http.sock
 A prop straight from the generator looks fine in the background and weak beside the sled in a 4K
 close-up. We tried two fixes on the rocking horse.
 
-**1. Polish the generated model** (`horse/polish.py`). Repaint the red to the sleigh's red, make only
+**1. Polish the generated model: not good enough** (`horse/polish.py`). Repaint the red to the sleigh's red, make only
 the gold trim metal, close paint specks, add wood grain and a clear coat, and lift real snow off the
 up-facing parts. Start from a `--high` build at `--res 1536 --faces-hi 1000000 --tex 8192`: 996,940
 triangles and 24 minutes.
 
-**2. Mix** (`horse/` apart from `polish.py`). Generate only the part that is hard to model by hand, the
+**2. Mix: worked pretty well** (`horse/` apart from `polish.py`). Generate only the part that is hard to model by hand, the
 carved body, from a picture of a plain horse with no tack. Build the saddle, straps, bridle, reins and
 rockers in code, fitted to that body. The hard edges are then truly sharp and every piece has its own material.
 
@@ -143,8 +145,9 @@ python shots.py out=out\horse scene=scene_hybrid.usda views=views_horse.json onl
 - **Watch shared memory.** On the Spark the lowest free memory was 29 GB for a normal build and 13.8 GB for the
   largest one, beside a language model. On the render machine, two 4K renders at once ran out of GPU
   memory, so check that nothing else is rendering.
-- **Hand-built still wins.** The generated horse took 24 minutes to build and then needed its own repair and paint
-  scripts, and it still looked weaker than the sled. Use generated props for quick ideas, not for finished scenes.
+- **Pick the method by the part.** Hand-build anything with straight edges, straps or repeated parts. Generate the
+  carved or organic body that is hard to model, then fit hand-built parts to it. Use fully generated props for
+  quick ideas, not for finished scenes.
 
 Known gap: the mixed horse's eyes look flat up close.
 
