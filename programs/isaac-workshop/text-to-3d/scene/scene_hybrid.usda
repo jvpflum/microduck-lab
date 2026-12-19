@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [@./scene.usdc@]
+)
+over "World"
+{
+    def Xform "RockingHorse" (prepend references = @./hybrid/horse.usdc@)
+    {
+        double3 xformOp:translate = (0.02, -0.74, 0.029)
+        double xformOp:rotateZ = -23.3
+        double3 xformOp:scale = (0.515, 0.515, 0.515)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+    }
+}

@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prop Maker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 28 9v14l-12 6L4 23V9z' fill='%23d9822b'/><path d='M16 15v14L4 23V9z' fill='%23a85f17'/></svg>">
+<link rel="stylesheet" href="/static/app.css"></head><body>
+<header><h1>Prop Maker</h1><div id="status" role="status"></div></header>
+<main>
+<section id="make" aria-label="New prop">
+ <form id="form"><label for="prompt">What should I make?</label>
+ <textarea id="prompt" rows="3" maxlength="1000" placeholder="A small brass lantern with frosted glass and a red ribbon on the handle"></textarea>
+ <div class="row"><label>Look <select id="look"><option value="christmas">Christmas</option><option value="realistic">Realistic</option><option value="toy">Toy</option><option value="stylized">Stylized game</option></select></label>
+ <label>Pictures <select id="count"><option>1</option><option selected>2</option><option>4</option></select></label>
+ <button class="go">Make pictures</button></div></form>
+ <div class="or"><label class="file">Use my own picture<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label><span>One object, plain background, seen a little from the side.</span></div>
+ <p id="msg" role="alert"></p>
+</section>
+<section id="open" aria-label="Selected prop" hidden></section>
+<section id="shelf"><h2>Your props</h2><div id="grid"></div></section>
+</main><script type="module" src="/static/model-viewer.min.js"></script><script type="module" src="/static/app.js"></script></body></html>

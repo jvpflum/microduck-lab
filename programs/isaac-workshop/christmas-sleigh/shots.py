@@ -3,14 +3,16 @@ import sys,os,time,json,math
 os.environ['OMNI_KIT_ACCEPT_EULA']='YES'; T0=time.time()
 a=dict(x.split('=',1) for x in sys.argv[1:]); W,HH=int(a.get('w',1280)),int(a.get('h',720)); spp=int(a.get('spp',64)); out=a['out']; os.makedirs(out,exist_ok=True); R=os.environ['XMAS_ROOT']
 from isaacsim import SimulationApp
-app=SimulationApp({'headless':True,'width':W,'height':HH,'renderer':'PathTracing'})
+TS='/rtx-transient/resourcemanager/enableTextureStreaming'   # sharp=1 loads every texture at full size, for 4K close-ups
+app=SimulationApp({'headless':True,'width':W,'height':HH,'renderer':'PathTracing',**({'extra_args':['--%s=false'%TS]} if a.get('sharp') else {})})
 def main():
     import carb,numpy as np,omni.usd,omni.replicator.core as rep
     from PIL import Image
     from pxr import Usd,UsdGeom,UsdShade,UsdLux,Sdf,Gf,Vt
     s=carb.settings.get_settings()
     for k,v in {'/rtx/rendermode':'PathTracing','/rtx/pathtracing/spp':4,'/rtx/pathtracing/totalSpp':spp,'/rtx/pathtracing/maxBounces':8,'/rtx/pathtracing/maxSpecularAndTransmissionBounces':12,'/rtx/pathtracing/optixDenoiser/enabled':True,'/rtx/pathtracing/optixDenoiser/blendFactor':float(a.get('blend',.08)),'/rtx/pathtracing/fireflyFilter/enabled':True,'/rtx/pathtracing/adaptiveSampling/enabled':False,'/rtx/materialDb/syncLoads':True,'/rtx/hydra/materialSyncLoads':True,'/rtx/post/histogram/enabled':False,'/rtx/post/dof/enabled':True,'/rtx/post/dof/overrideEnabled':False,'/rtx/post/bloom/enabled':True,'/rtx/post/bloom/scale':float(a.get('bloom',.3)),'/rtx/post/lensFlares/enabled':False,'/app/viewport/grid/enabled':False}.items(): s.set(k,v)
-    c=omni.usd.get_context(); c.open_stage(R+r'\scene.usdc')
+    if a.get('sharp'): s.set(TS,False)
+    c=omni.usd.get_context(); c.open_stage(os.path.join(R,a.get('scene','scene.usdc')))
     for k in range(8000):
         app.update()
         if k>40 and c.get_stage_loading_status()[2]==0: break
