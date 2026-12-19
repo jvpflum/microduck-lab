@@ -15,9 +15,10 @@ robot model, NVIDIA assets, simulation output or rendered frames. Supply the rob
 |---|---|---|---|
 | 1. Simulate the waves | `wave.py` | Python with NVIDIA Warp 1.13, on the GPU | `sim/hi/f_####.npz` |
 | 1b. Look at slices of the result | `look.py` | Python with Pillow | preview PNGs |
-| 2. Draw the textures and the sky | `textures.py` | Python with NumPy, Pillow | `tex/` |
-| 3. Build the sand, props, land ducks and lights | `build.py set` (`kit.py`, `props.py`) | Isaac Sim's bundled USD | `set.usdc` |
-| 4. Build the sea at one moment, wet sand, sea ducks | `build.py water` (`sea.py`) | the same | `water.usdc`, `scene.usda` |
+| 2. Draw the textures and the sky | `textures2.py` (runs `textures.py` first) | Python with NumPy, Pillow | `tex/` |
+| 2b. Check what the ducks wear, up close | `fit.py` | Isaac Sim's bundled USD | `fit.usda`, `fitviews.json` |
+| 3. Build the sand, props, land ducks and lights | `build.py set` (`kit.py`, `props.py`, `wear.py`) | the same | `set.usdc` |
+| 4. Build the sea at one moment, wet sand, sea ducks | `build.py water` (`sea.py`) | the same, with Warp | `water.usdc`, `scene.usda` |
 | 5. Path trace the stills | `render.py` | Isaac Sim 6.0.1 | PNG |
 
 `shore.py` holds the shape of the sea floor, which the simulation and the scene share. `layout.json`
@@ -27,27 +28,41 @@ set is lifted 8 m because the renderer tints what lies below zero.
 ### The water
 
 - **The breaker is simulated.** `wave.py` is a 3D FLIP solver: particles carry the water, a grid keeps it
-  incompressible, and the surface has a ghost-fluid pressure boundary. A paddle at the sea end makes a
-  small wave and then a 0.60 m one. They steepen over a sand bar, the second one throws a lip and
-  closes a tube, and the first one is running up the sand at that moment.
+  incompressible, and the surface has a ghost-fluid pressure boundary. A paddle at the sea end makes small
+  waves and then a 0.60 m one. The paddle and the sand bar change along the 24 m strip, so the wave is taller
+  and earlier in some places: it peaks, throws a lip and peels away from three points instead of falling as one wall.
 - **So is the white water.** Where water traps air or moves fast, the solver sheds spray, foam and bubbles as a
-  second set of particles. Spray and thick froth are drawn as points. Foam is a pattern on the surface
-  whose cover follows those particles.
-- **The open sea** is an FFT ocean with a JONSWAP wind spectrum. It is laid over the simulated strip offshore,
-  so there is no visible join.
-- **Light in the water.** The surface refracts (index 1.333) and the water absorbs red first, so it goes from
-  clear to green-blue with depth. `sea.py` traces sunlight down through the surface and paints the bright
-  caustic lines on the sand. Sand darkens where a wave has been, and the freshly wet band has a film of water that mirrors.
+  second set of particles. The thick part is gathered into a billowed body of foam, the thin part becomes lace on
+  the surface with small bubbles on it, and spray is drawn as short streaks along each drop's velocity.
+- **Foam moves with the water.** `sea.py` follows the surface back through the saved frames, so the lace is
+  stretched and torn the way the flow went.
+- **The run-up** is a height field with a rounded front, because the last few millimetres of water are thinner
+  than the solver's 2.2 cm cells.
+- **The open sea** is an FFT ocean with a JONSWAP wind spectrum: swell to the horizon, chop and fine ripples.
+- **Light in the water.** The surface refracts (index 1.333) and the water absorbs and scatters light inside, so a thin lip
+  glows turquoise and thick water goes deep green. `sea.py` traces sunlight down through the surface and paints the
+  bright caustic lines on the sand.
+
+### The sand and rocks
+
+Displaced sand with wind ripples, dunes, webbed three-toed prints along the path each duck walked, and a tide line
+with weed, shells and pebbles. Sand goes from dry to damp to mirror-wet towards the water. The rocks are layered, with a dark wet foot.
+
+### What the ducks wear
+
+`wear.py` measures the robot's own shells with rays and fits each item to them: hat crowns close around the head, glasses
+rest on the face with their arms along the sides, the mask strap goes round the head, and leis and swim rings follow the body.
+The deck chair's cloth sags around the points of the duck that sits in it.
 
 ### What is staged
 
-- The ducks, the surfboard and the swim ring are placed by hand. They do not push the water, and the water does not move them.
+- The ducks, the surfboard and the swim rings are placed by hand. They do not push the water, and the water does not move them.
 - The spray behind the surfboard is made by a formula, not by the solver.
-- The simulated strip is 8 m wide and repeats along the shore, so the same wave peaks come back further
-  away. Rocky headlands hide the ends.
-- A little light is scattered by hand inside the water (`milk` in `beach.mdl`) in place of real volume
-  scattering, so that a wave with the sun behind it glows.
-- The front edge of the swash is always given foam. Without it the 2 cm grid shows as glassy blocks.
+- The simulated strip is 24 m wide and repeats along the shore. Rocky headlands hide the ends.
+- The water absorbs and scatters more strongly than real sea water, because the whole scene is duck sized. A little
+  extra light is also let through by hand (`milk` in `beach.mdl`).
+- Foam cover is raised by hand where the wave has broken, and the front edge of the run-up is always given foam.
+- For the view `land`, the breaker behind the camera does not cast its long shadow on the beach.
 
 ## Set it up
 
@@ -61,12 +76,16 @@ The scripts use Windows paths and were run on Windows with an RTX 5090.
 | `SUN_AZ`, `SUN_EL` | Optional sun direction in degrees. Set the same values for `textures.py` and `build.py`. |
 
 ```text
-python wave.py out=sim\hi dx=.02 T=8.15 save=7.2 fps=10 diffuse=9e6 rate=150 mesh=1.34      the waves; frame 76 is the one in the stills
-python textures.py
-python build.py set water sim=sim\hi f=76
-python render.py out=out\test w=960 h=540 spp=48 iso=55                        a small frame from every camera
-python render.py out=out\4k w=3840 h=2160 spp=1024 iso=55 blend=.03
+python wave.py out=sim\hi dx=.022 T=9.35 save=7.9 fps=10 diffuse=2.4e7 rate=150 mesh=1.34      the waves; frame 88 is the one in the stills
+python textures2.py
+python build.py set
+python build.py water sim=sim\hi f=88
+python render.py out=out\test w=960 h=540 spp=48 iso=58                        a small frame from every camera
+python render.py out=out\4k w=3840 h=2160 spp=1024 iso=58 blend=.03
 ```
+
+`render.py` can try a water setting without a rebuild, for example `"mat=absorb:8,1.1,.75;milk:.09"`. Keep the number
+of drawn points (`bubbles=`, `mist=`) under about 8 million in all: with 11 million the renderer ran out of resource descriptors and hung.
 
 | View | Shot |
 |---|---|
@@ -76,8 +95,11 @@ python render.py out=out\4k w=3840 h=2160 spp=1024 iso=55 blend=.03
 | `swash` | Reflections in the wet sand, the wader and the floating duck |
 | `chair` | The duck in the deck chair |
 | `land` | Looking back at the beach from the water |
+| `surfer` | The surfer up close |
+| `lounge` | The deck chair from the side |
+| `snorkel` | The wader up close |
 
-On an RTX 5090 the simulation takes about 5 minutes, and each 4K still at 1024 samples takes 70 to 107 seconds.
+On an RTX 5090 the simulation takes about 18 minutes, building the sea about 3, and each 4K still at 1024 samples takes TIMES seconds.
 
 ## Credits
 

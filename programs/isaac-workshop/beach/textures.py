@@ -15,6 +15,7 @@ def worley(n, m, seed=0):   # tileable cell distances F1, F2
         for dj in (-1, 0, 1):
             p = q[(cj + dj) % m, (ci + di) % m]; d = np.hypot(ci + di + p[..., 0] - X, cj + dj + p[..., 1] - Y); F2 = np.where(d < F1, F1, np.minimum(F2, d)); F1 = np.minimum(F1, d)
     return F1, F2
+# sand, foam and ripples: see textures2.py, which draws over these
 # sand: one tile is 0.40 m, so a pixel is 0.2 mm, about half a grain
 N = 2048; g1 = grain(N, 300, 900); g2 = grain(N, 60, 240); g3 = grain(N, 4, 22); sp = r.random((N, N)); b = np.array((.66, .52, .36))
 c = b * (1 + .13 * g1 + .07 * g2 + .05 * g3)[..., None]; c = np.where((sp < .012)[..., None], np.array((.20, .15, .11)), c); c = np.where((sp > .985)[..., None], np.array((.93, .88, .78)), c); c = np.where(((sp > .5) & (sp < .51))[..., None], np.array((.62, .34, .20)), c)
@@ -85,4 +86,5 @@ def sky(path, w=6144, h=3072):
     c += np.array((95., 56., 22.)) * np.clip((.0085 - g) / .0045, 0, 1)[..., None]; c = c[:, ::-1]   # the sun's disc, for the camera and for glitter; the dome light reads longitude backwards
     m = c.max(-1); e = np.ceil(np.log2(np.maximum(m, 1e-9))); o = np.zeros((h, w, 4), np.uint8); o[..., :3] = np.clip(c / (2. ** e)[..., None] * 256, 0, 255); o[..., 3] = e + 128
     open(path, 'wb').write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y %d +X %d\n' % (h, w) + o.tobytes()); Image.fromarray((np.clip(1 - np.exp(-c[::4, ::4] * 1.1), 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save('tex/sky_preview.png')
-sky('tex/sky.hdr'); print('textures done')
+if not os.environ.get('BEACH_NO_SKY'): sky('tex/sky.hdr')
+print('textures done')

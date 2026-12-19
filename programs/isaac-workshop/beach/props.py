@@ -4,12 +4,13 @@ import kit as K
 from kit import *
 def materials():
     for n, (b, c) in BODY.items(): pbr('Body_' + n, b, .30, coat=True); pbr('Acc_' + n, c, .32, coat=True)
-    for n, c in dict(Red=(.80, .055, .04), White=(.90, .88, .83), Teal=(.02, .42, .44), Yellow=(.98, .66, .08), Blue=(.03, .16, .50), Coral=(.95, .30, .20), Navy=(.02, .05, .16), Green=(.06, .42, .16)).items():
+    for n, c in dict(Red=(.55, .050, .040), White=(.90, .88, .83), Teal=(.02, .42, .44), Yellow=(.98, .66, .08), Blue=(.03, .16, .50), Coral=(.95, .30, .20), Navy=(.02, .05, .16), Green=(.06, .42, .16)).items():
         pbr('Cloth' + n, c, .88, dif='weave_dif', nor='weave_nor', scale=13, bump=.7); pbr('Plastic' + n, c, .30, coat=True); pbr('Vinyl' + n, c, .16, coat=True, nor='lump_nor', scale=2.2, bump=.10); pbr('Terry' + n, c, .97, dif='terry_dif', nor='terry_nor', scale=6.5, bump=1.2); pbr('Paint' + n, c, .42, dif='paintwood_dif', nor='wood_nor', scale=2.6, bump=.35)
     pbr('Wood', (1, 1, 1), .50, dif='wood_dif', nor='wood_nor', scale=3.4, bump=.6); pbr('Drift', (1, 1, 1), .85, dif='drift_dif', nor='wood_nor', scale=2.4, bump=1.2); pbr('Bark', (1, 1, 1), .88, dif='bark_dif', nor='bark_nor', bump=1.2); pbr('Straw', (1, 1, 1), .78, dif='straw_dif', nor='straw_nor', scale=5.5, bump=1.1); pbr('Leaf', (1, 1, 1), .42, dif='leaf_dif'); pbr('LeafDry', (1.5, 1.0, .9), .8, dif='leaf_dif'); pbr('Nut', (.16, .085, .035), .7, dif='paintwood_dif', nor='bark_nor', scale=6)
+    pbr('StrawUV', (1, 1, 1), .78, dif='straw_dif', nor='straw_nor', bump=1.1)
     pbr('Metal', (.80, .81, .83), .22, 1.); pbr('Rope', (.74, .60, .40), .9, nor='weave_nor', scale=40); pbr('Black', (.012, .012, .014), .30, coat=True); pbr('Rubber', (.03, .03, .035), .65); pbr('Lens', (.035, .030, .045), .05, .3, coat=True); pbr('LensHot', (.30, .05, .16), .05, .6, coat=True); pbr('Ice', (.80, .90, .95), .05, coat=True)
-    pbr('CastleSand', (.86, .83, .80), .88, dif='sand_dif', nor='sand_nor', scale=2.5, bump=1.5); pbr('ShellP', (.90, .62, .52), .34, coat=True); pbr('ShellW', (.90, .84, .74), .38, coat=True); pbr('ShellB', (.46, .27, .17), .36, coat=True); pbr('Star', (.86, .30, .09), .75, nor='lump_nor', scale=14); pbr('Weed', (.10, .085, .02), .35); pbr('Grass', (.30, .36, .12), .6); pbr('GrassD', (.62, .52, .28), .7); pbr('Petal', (.95, .16, .34), .55); pbr('PetalY', (1., .72, .10), .55); pbr('PetalW', (.95, .92, .88), .55); pbr('Lime', (.55, .80, .12), .35, coat=True); pbr('Drink', (.98, .36, .08), .08, coat=True); pbr('Stone', (.33, .31, .29), .6, nor='lump_nor', scale=6)
-    for n in 'abcd': pbr('Board_' + n, (1, 1, 1), .16, dif='board_' + n, coat=True)
+    pbr('SandCrumb', (.92, .90, .88), .9, dif='sand_dif', scale=2.5); pbr('WeedDry', (.17, .12, .06), .8); pbr('Kelp', (.13, .095, .025), .28, coat=True); pbr('StoneD', (.12, .12, .125), .45, nor='lump_nor', scale=6); pbr('StoneR', (.42, .27, .20), .6, nor='lump_nor', scale=6); pbr('CastleSand', (.80, .77, .73), .88, dif='sand_dif', nor='sand_nor', scale=2.5, bump=1.5); pbr('ShellP', (.90, .62, .52), .34, coat=True); pbr('ShellW', (.90, .84, .74), .38, coat=True); pbr('ShellB', (.46, .27, .17), .36, coat=True); pbr('Star', (.86, .30, .09), .75, nor='lump_nor', scale=14); pbr('Weed', (.10, .085, .02), .35); pbr('Grass', (.30, .36, .12), .6); pbr('GrassD', (.62, .52, .28), .7); pbr('Petal', (.95, .16, .34), .55); pbr('PetalY', (1., .72, .10), .55); pbr('PetalW', (.95, .92, .88), .55); pbr('Lime', (.55, .80, .12), .35, coat=True); pbr('Drink', (.98, .36, .08), .08, coat=True); pbr('Stone', (.33, .31, .29), .6, nor='lump_nor', scale=6)
+    for n in 'abcd': pbr('Board_' + n, (1, 1, 1), .34, dif='board_' + n)
     for n in ('guard', 'rules', 'cooler'): pbr('Sign_' + n, (1, 1, 1), .45, dif='sign_' + n)
     shader('Glass', 'OmniGlass.mdl', 'OmniGlass', dict(glass_color=(F.Color3f, Gf.Vec3f(.96, .99, .98)), glass_ior=(F.Float, 1.45), thin_walled=(F.Bool, True)))
 def quad(p, P, m): return mesh(p, P, np.array([[0, 1, 2, 3]]), m, None, np.array([(0, 0), (1, 0), (1, 1), (0, 1)]))   # corners from lower left, anticlockwise
@@ -22,13 +23,32 @@ def umbrella(p, M, R=.46, H=.74, cols=('ClothRed', 'ClothWhite'), tilt=13):
         P = np.stack([np.c_[(rr + .001 + wob * t) * np.cos(b), (rr + .001 + wob * t) * np.sin(b), zz - d * t] for t in np.linspace(0, 1, 6)]); slab(q + '/v%d' % k, P[:, ::-1], .0010, cols[(k + 1) % 2])   # the valance
         a0 = k * 2 * math.pi / N; s = np.linspace(.02, 1.0, 24); tube(q + '/rib%d' % k, np.c_[R * s * math.cos(a0), R * s * math.sin(a0), [prof(x) - .006 for x in s]], .0022, 'Metal', 10); tube(q + '/str%d' % k, [(0, 0, h * .42), (R * .50 * math.cos(a0), R * .50 * math.sin(a0), prof(.5) - .008)], .0017, 'Metal', 10); sph(q + '/tip%d' % k, (R * math.cos(a0), R * math.sin(a0), prof(1) - .005), .0048, cols[0].replace('Cloth', 'Plastic'), 20)
     cyl(q + '/hub', (0, 0, h * .40), .014, .022, 'Metal'); lathe(q + '/fin', bev([(1e-4, h + .034), (.006, h + .030), (.0085, h + .020), (.005, h + .010), (.013, h + .004), (.014, h - .002), (1e-4, h - .002)]), 'PaintWhite')
-def chair(p, M, cloth=('ClothTeal', 'ClothWhite')):   # folding deck chair; sits facing +x
-    xf(p, M); W = .105; A = ((-.175, .262), (.105, .012)); B = ((.120, .118), (-.130, .010))
-    for s in (-1, 1): y = s * W; beam(p + '/a%d' % (s + 1), (A[0][0], y, A[0][1]), (A[1][0], y, A[1][1]), .011, .017, 'Wood'); beam(p + '/b%d' % (s + 1), (B[0][0], y - s * .013, B[0][1]), (B[1][0], y - s * .013, B[1][1]), .011, .017, 'Wood'); beam(p + '/r%d' % (s + 1), (-.100, y + s * .012, .198), (.080, y + s * .012, .165), .016, .009, 'Wood'); beam(p + '/u%d' % (s + 1), (.070, y + s * .012, .168), (.052, y + s * .012, .062), .009, .012, 'Wood'); cyl_(p + '/pin%d' % (s + 1), (-.012, y - s * .02, .117), (-.012, y + s * .012, .117), .0042, 'Metal'); cyl_(p + '/pn%d' % (s + 1), (-.094, y - s * .008, .194), (-.094, y + s * .02, .194), .0034, 'Metal')
-    for k, (x, z) in enumerate((A[0], B[0], (.098, .018), (-.122, .016))): cyl_(p + '/bar%d' % k, (x, -W - .004, z), (x, W + .004, z), .0068, 'Wood')
-    a, b = np.array((A[0][0], A[0][1])), np.array((B[0][0], B[0][1])); t = np.linspace(0, 1, 60); c = np.array((-.020, .030)); C = ((1 - t) ** 2)[:, None] * a + (2 * t * (1 - t))[:, None] * c + (t * t)[:, None] * b; n = 6
-    for k in range(n): y = np.linspace(-W + .012 + k * (2 * W - .024) / n, -W + .012 + (k + 1) * (2 * W - .024) / n, 5); P = np.stack([np.c_[np.full(60, 0.) + C[:, 0], np.full(60, v), C[:, 1]] for v in y], 1); slab(p + '/c%d' % k, P, .0018, cloth[k % 2])
-    return lambda s: (C[int(s * 59)])
+CHAIR_A, CHAIR_B = np.array((-.135, .236)), np.array((.101, .0300))   # the two bars that carry the cloth: top of the back, front rail (x, z)
+def chair(p, M, cloth=('ClothTeal', 'ClothWhite'), load=None):
+    """low folding beach chair, sits facing +x. load: points of whoever sits in it, in the chair's frame. The cloth is then pulled tight under them."""
+    xf(p, M); W = .108; A, B = CHAIR_A, CHAIR_B; A2, B2 = np.array((.102, .008)), np.array((-.145, .010)); X = np.linalg.solve(np.array([A2 - A, -(B2 - B)]).T, B - A); X = A + (A2 - A) * X[0]; on = lambda a, b, x: a + (b - a) * (x - a[0]) / (b[0] - a[0]); r0, u1 = on(A, A2, -.088), on(B, B2, .052)
+    for s in (-1, 1):
+        y = s * W; k = s + 1; beam(p + '/a%d' % k, (A[0], y, A[1]), (A2[0], y, A2[1]), .011, .017, 'Wood'); beam(p + '/b%d' % k, (B[0], y - s * .012, B[1]), (B2[0], y - s * .012, B2[1]), .010, .015, 'Wood')
+        beam(p + '/r%d' % k, (r0[0] - .010, y + s * .012, r0[1] + .006), (.072, y + s * .012, r0[1] - .030), .019, .008, 'Wood', .003); beam(p + '/u%d' % k, (.060, y + s * .012, r0[1] - .029), (u1[0], y + s * .012, u1[1] - .004), .009, .012, 'Wood')
+        for q, (c, w) in enumerate(((X, .020), (r0, .020), (u1, .022))): cyl_(p + '/pin%d%d' % (k, q), (c[0], y - s * w, c[1]), (c[0], y + s * .019, c[1]), .0034, 'Metal')
+    for k, (x, z) in enumerate((A, B, on(A2, A, .098), on(B2, B, -.130))): cyl_(p + '/bar%d' % k, (x, -W - .006, z), (x, W + .006, z), .0064 if k < 2 else .0052, 'Wood')
+    g, n = np.linspace(0, 1, 141), 6; a, b = A + (.0045, .0060), B + (.0015, .0070)   # the cloth goes over the top of both bars
+    slack = (1 - g)[:, None] ** 2 * a + (2 * g * (1 - g))[:, None] * np.array((.010, .010)) + (g * g)[:, None] * b
+    def under(L):   # the tight string below a set of points: their lower hull, from bar to bar
+        Q = np.r_[[a], L[np.argsort(L[:, 0])], [b]]; Q = Q[(Q[:, 0] >= a[0]) & (Q[:, 0] <= b[0])]; h = []
+        for q in Q:
+            while len(h) > 1 and np.cross(h[-1] - h[-2], q - h[-2]) <= 0: h.pop()
+            h.append(q)
+        h = np.array(h); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(h, axis=0), axis=1))]; print('[chair] cloth %.0f mm, straight line %.0f mm, lowest point %.0f mm' % (l[-1] * 1e3, np.linalg.norm(b - a) * 1e3, h[:, 1].min() * 1e3), flush=True); return np.c_[np.interp(g * l[-1], l, h[:, 0]), np.interp(g * l[-1], l, h[:, 1])]
+    if load is None: mid = edge = slack
+    else:
+        mid = under(load[:, [0, 2]] - (0, .0022)); m2 = mid.copy()
+        for _ in range(6): m2[1:-1] = .5 * m2[1:-1] + .25 * (m2[:-2] + m2[2:])
+        mid = np.c_[m2[:, 0], np.minimum(m2[:, 1], np.interp(m2[:, 0], mid[:, 0], mid[:, 1]))]; edge = .80 * mid + .20 * (a + (b - a) * g[:, None])
+    half = W - .016; wrap = lambda y: np.clip((np.abs(y) - .074) / (half - .074), 0, 1) ** 1.5
+    for k in range(n):
+        y = np.linspace(-half + k * 2 * half / n, -half + (k + 1) * 2 * half / n, 9); fold = lambda v: .0011 * np.sin(v * 190 + 1.) * np.sin(g * math.pi) ** 2 * np.sin(g * 9 + v * 20); slab(p + '/c%d' % k, np.stack([np.c_[mid[:, 0] * (1 - wrap(v)) + edge[:, 0] * wrap(v), np.full(len(g), v), mid[:, 1] * (1 - wrap(v)) + edge[:, 1] * wrap(v) - np.abs(fold(v))] for v in y], 1), .0016, cloth[k % 2])
+    for q, c in enumerate((A, B)): t = np.linspace(-.6, 2 * math.pi - 1.2, 30) + (2.2 if q == 0 else .9); slab(p + '/w%d' % q, np.stack([np.c_[c[0] + .0082 * np.cos(t), np.full(30, v), c[1] + .0082 * np.sin(t)] for v in np.linspace(-half, half, 40)], 1), .0014, cloth[0])
 def cyl_(p, a, b, r, m, n=24): tube(p, np.linspace(a, b, 4), r, m, n)
 def towel(p, H, x, y, rz, L=.46, W=.22, cols=('TerryCoral', 'TerryWhite', 'TerryYellow'), seed=0):   # lies on the sand H(x, y)
     xf(p); r = np.random.default_rng(seed); ph = r.uniform(0, 6, 6); nb = 11; ca, sa = math.cos(rz), math.sin(rz); pat = [0, 1, 0, 1, 2, 2, 2, 1, 0, 1, 0]
@@ -142,29 +162,7 @@ def grass(p, H, pts, seed=0):
     r = np.random.default_rng(seed); P0, D, L, K_ = [], [], [], []
     for x, y, n, h in pts: a = r.uniform(0, 6.28, n); q = np.abs(r.normal(size=n)) * .030; X, Y = x + q * np.cos(a), y + q * np.sin(a); P0.append(np.c_[X, Y, H(X, Y) - .005]); s = r.uniform(.06, .50, n); D.append(np.c_[np.cos(a) * s + .22, np.sin(a) * s - .10, np.ones(n)]); L.append(h * r.uniform(.55, 1.15, n)); K_.append(r.random(n) < .30)
     P0, D, L, K_ = map(np.concatenate, (P0, D, L, K_)); strands(p + 'g', P0[~K_], D[~K_], L[~K_], 'Grass', .0030, .55); strands(p + 'd', P0[K_], D[K_], L[K_], 'GrassD', .0028, .75)
-def sunglasses(p, M, frame_='PlasticCoral', lens='Lens'):   # for the MicroDuck's head, in the frame of the robot standing at rest
-    xf(p, M); X = .0965
-    for s in (-1, 1):
-        y = s * .0215; a = np.linspace(0, 2 * math.pi, 49)[:-1]; e = lambda k, ry=.0180, rz=.0145: (y + k * ry * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .72, .1355 + k * rz * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .72 + .0016 * s * np.cos(a)); bend = lambda yy: X - 1.9 * yy ** 2
-        Y, Z = e(1.); C = np.c_[bend(Y), Y, Z]; tube(p + '/f%d' % (s + 1), np.r_[C, C[:2]], .0023, frame_, 14, cap=False); R = [np.c_[bend(k * (Y - y) + y) + .0020 * (1 - k * k), k * (Y - y) + y, k * (Z - .1355) + .1355] for k in np.linspace(.01, .99, 10)]; grid(p + '/l%d' % (s + 1), np.stack(R), lens, closed=True)
-        tube(p + '/t%d' % (s + 1), [(bend(s * .040) , s * .0395, .139), (bend(s * .046) - .002, s * .0478, .1395), (.070, s * .0492, .1390), (.030, s * .0490, .1380), (.016, s * .0485, .1330)], .0018, frame_, 12)
-    tube(p + '/br', np.c_[np.full(9, X + .0004), np.linspace(-.0055, .0055, 9), .1395 + .0022 * np.cos(np.linspace(-1.5, 1.5, 9))], .0020, frame_, 12)
-def sunhat(p, M, band='ClothCoral'):   # straw hat resting on the head shell
-    xf(p, M); o = np.array([(1e-4, .046), (.018, .0455), (.032, .041), (.0385, .030), (.0410, .012), (.0425, .003), (.052, -.0005), (.070, -.003), (.085, -.0035)]); s = np.linspace(0, 1, 60); l = np.r_[0, np.cumsum(np.hypot(*np.diff(o, axis=0).T))]; R, Z = np.interp(s * l[-1], l, o[:, 0]), np.interp(s * l[-1], l, o[:, 1]); R, Z = (np.convolve(np.pad(q, 3, 'edge'), np.ones(7) / 7, 'valid') for q in (R, Z)); R[0] = 1e-4; a = np.arange(97) * 2 * math.pi / 96; w = np.clip((R - .045) / .04, 0, 1); P = np.dstack([R[:, None] * np.cos(a) * 1.0, R[:, None] * np.sin(a), Z[:, None] + w[:, None] * (.006 * np.sin(2 * a + .6) + .0025 * np.sin(5 * a))]); slab(p + '/h', P[:, ::-1], .0022, 'Straw'); lathe(p + '/band', [(.0440, .0035), (.0425, .0095), (.0418, .016)], band); ring(p + '/edge', (0, 0, -.0035), .0853, .0001, 'Straw', 96, 8)
-    g = np.random.default_rng(8); n = 150; a = g.uniform(0, 6.28, n); strands(p + '/fr', np.c_[.084 * np.cos(a), .084 * np.sin(a), -.0035 + .006 * np.sin(2 * a + .6) + .0025 * np.sin(5 * a)], np.c_[np.cos(a) + g.normal(size=n) * .5, np.sin(a) + g.normal(size=n) * .5, g.normal(size=n) * .25], g.uniform(.004, .010, n), 'Rope', .0008); flower(p + '/fl', trs((.040, -.018, .013), -24, 1.0, 78), 'Petal')
 def flower(p, M, m='Petal'):
     xf(p, M)
     for k in range(5): u, v = np.meshgrid(np.linspace(-1, 1, 9), np.linspace(0, 1, 10)); w = .0062 * np.sin(math.pi * np.clip(.10 + .80 * v, 0, 1)) ** .8; xf(p + '/p%d' % k, trs((0, 0, 0), k * 72)); slab(p + '/p%d/m' % k, np.dstack([.0012 + .0125 * v, u * w, .0035 * v - .0045 * v ** 3 + .0016 * u * u]), .0005, m)
     sph(p + '/c', (0, 0, .0016), .0024, 'PlasticYellow', 18)
-def lei(p, M, R=.036):
-    xf(p, M); n = 17
-    for k in range(n): a = k * 2 * math.pi / n; flower(p + '/f%d' % k, trs((R * math.cos(a), R * .95 * math.sin(a), .0015 * math.sin(k * 2.1)), math.degrees(a), .72, 62 + 14 * math.sin(k * 3.1)), ('Petal', 'PetalY', 'PetalW')[k % 3])
-def cap(p, M, m='ClothTeal', m2='ClothWhite'):   # cotton cap: six-panel crown, piped seams, curved bill
-    xf(p, M); o = np.array([(1e-4, .033), (.012, .0322), (.024, .0285), (.034, .021), (.0405, .010), (.0425, 0.)]); t = np.linspace(0, 1, 40); l = np.r_[0, np.cumsum(np.hypot(*np.diff(o, axis=0).T))] ; l /= l[-1]; R, Z = np.interp(t, l, o[:, 0]), np.interp(t, l, o[:, 1]); R, Z = (np.convolve(np.pad(q, 2, 'edge'), np.ones(5) / 5, 'valid') for q in (R, Z)); R[0] = 1e-4
-    a = np.arange(121) * 2 * math.pi / 120; k = 1 - .012 * np.abs(np.cos(3 * a)) ** 8; slab(p + '/crown', np.dstack([R[:, None] * k * np.cos(a), R[:, None] * k * np.sin(a), np.broadcast_to(Z[:, None], (40, 121))])[:, ::-1], .0016, m); sph(p + '/button', (0, 0, .0335), (.0045, .0045, .0026), m2, 24); ring(p + '/hem', (0, 0, .0008), .0424, .0013, m2, 96, 12)
-    for q in range(3): b = q * math.pi / 3 + math.pi / 6; tube(p + '/seam%d' % q, np.r_[np.c_[-R[::-1] * math.cos(b), -R[::-1] * math.sin(b), Z[::-1] + .0006], np.c_[R[1:] * math.cos(b), R[1:] * math.sin(b), Z[1:] + .0006]], .0007, m2, 8)
-    a = np.linspace(-1.05, 1.05, 40); s = np.linspace(0, 1, 16)[:, None]; L = .038 * np.cos(a / 1.05 * math.pi / 2)[None] ** .55; E = np.dstack([.0415 * np.cos(a) + s * L, .0415 * np.sin(a) * (1 + .06 * s), .001 - .006 * s - .011 * (np.sin(a) ** 2) * (.4 + .6 * s)]); slab(p + '/bill', E[:, ::-1], .0024, m2); tube(p + '/edge', E[-1], .0015, m, 10)
-def snorkel(p, M):
-    xf(p, M); a = np.linspace(0, 2 * math.pi, 65)[:-1]; Y, Z = .038 * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .55, .1350 + .0185 * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .6; C = np.c_[.0975 - 1.5 * Y ** 2, Y, Z]; tube(p + '/f', np.r_[C, C[:2]], .0036, 'PlasticYellow', 16, cap=False); sk = np.stack([C, C - np.array((.012, 0, 0))]); grid(p + '/s', sk, 'Rubber', closed=True, flip=True); R = [np.c_[.0975 - 1.5 * (k * Y) ** 2, k * Y, .135 + k * (Z - .135)] for k in np.linspace(.01, .97, 8)]; grid(p + '/l', np.stack(R), 'Glass', closed=True)
-    for s in (-1, 1): tube(p + '/st%d' % (s + 1), [(.092, s * .040, .136), (.070, s * .0495, .137), (.020, s * .0495, .139), (-.020, s * .042, .140), (-.034, s * .018, .140), (-.036, 0, .140)], .0028, 'Rubber', 12)
-    tube(p + '/t', [(.094, .030, .106), (.086, .044, .104), (.072, .053, .110), (.062, .056, .130), (.056, .057, .160), (.050, .058, .200), (.046, .058, .216)], .0052, 'PlasticYellow', 18); tube(p + '/tt', [(.0475, .058, .208), (.0445, .058, .224)], .0056, 'PlasticRed', 18)

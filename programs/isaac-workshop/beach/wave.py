@@ -11,9 +11,8 @@ import numpy as np, warp as wp
 import shore
 a = dict(q.split('=', 1) for q in sys.argv[1:]); out = a.get('out', 'sim'); os.makedirs(out, exist_ok=True)
 dx = float(a.get('dx', .04)); T = float(a.get('T', 9.4)); T0 = float(a.get('save', 0)); FPS = float(a.get('fps', 24)); PPC = 2
-WAVES = [tuple(map(float, q.split(':'))) for q in a.get('waves', '.20:0,.60:3.8').split(',')]   # height : start time
-SIDE = float(a.get('side', .12))        # how much higher the wave is at y = 0 than half a strip away
-X0, X1, Z0, Z1 = -14.0, 4.0, -.88, float(a.get('top', 1.0)); G = 9.81; FLIP = float(a.get('flip', .97))
+WAVES = [tuple(map(float, q.split(':'))) for q in a.get('waves', '.20:0,.60:3.9,.28:5.0').split(',')]   # height : start time
+X0, X1, Z0, Z1 = -17.0, 4.0, -.88, float(a.get('top', 1.0)); G = 9.81; FLIP = float(a.get('flip', .97))
 nx, ny, nz = round((X1 - X0) / dx), round(shore.WY / dx), round((Z1 - Z0) / dx); MD = int(float(a.get('diffuse', 6e6)))
 wp.init(); wp.config.quiet = True; D = 'cuda:0'; I3 = wp.vec3i
 A3 = wp.array3d(dtype=float); V6 = wp.types.vector(6, float); N6 = wp.types.vector(6, wp.int32)
@@ -108,11 +107,11 @@ def face(w: float, n: int, pc: float, pn: float, F: wp.array(dtype=wp.int32)):  
     if F[n] == 1: return w
     return w / wp.clamp(pc / wp.min(pc - pn, -1.e-4), .15, 1.)
 @wp.kernel
-def build(L: wp.array(dtype=I3), F: wp.array(dtype=wp.int32), S: wp.array(dtype=wp.int32), PHI: A3, U: A3, V: A3, W: A3, WU: A3, WV: A3, WW: A3, P3: A3, up: float, ip: int,
+def build(L: wp.array(dtype=I3), F: wp.array(dtype=wp.int32), S: wp.array(dtype=wp.int32), PHI: A3, U: A3, V: A3, W: A3, WU: A3, WV: A3, WW: A3, P3: A3, UP: wp.array(dtype=float), ip: int,
           NB: wp.array(dtype=N6), CF: wp.array(dtype=V6), DG: wp.array(dtype=float), R: wp.array(dtype=float), X: wp.array(dtype=float), nx: int, ny: int, nz: int):
     t = wp.tid(); c = L[t]; i = c[0]; j = c[1]; k = c[2]; j1 = wr(j + 1, ny); j0 = wr(j - 1, ny); s = ny * nz; b = (i * ny + j) * nz + k; pc = wp.min(PHI[i, j, k], -.05)
     w = V6(WU[i, j, k], WU[i + 1, j, k], WV[i, j, k], WV[i, j1, k], WW[i, j, k], WW[i, j, k + 1]); ul = U[i, j, k] * w[0]
-    if i <= ip: w[0] = 0.; ul = up
+    if i <= ip: w[0] = 0.; ul = UP[j]
     n = N6(wp.max(b - s, 0), wp.min(b + s, nx * s - 1), (i * ny + j0) * nz + k, (i * ny + j1) * nz + k, wp.max(b - 1, 0), wp.min(b + 1, nx * s - 1))
     q = V6(PHI[wp.max(i - 1, 0), j, k], PHI[wp.min(i + 1, nx - 1), j, k], PHI[i, j0, k], PHI[i, j1, k], PHI[i, j, wp.max(k - 1, 0)], PHI[i, j, wp.min(k + 1, nz - 1)]); d = float(0.); co = V6(); nb = N6()
     for m in range(6):
@@ -144,11 +143,11 @@ def pd(F: wp.array(dtype=wp.int32), P3: A3, PHI: A3, i0: int, j0: int, k0: int, 
     if b == 1: c = wp.min(PHI[i1, j1, k1], -.05); return P3[i1, j1, k1] / wp.clamp(c / wp.min(c - PHI[i0, j0, k0], -1.e-4), .15, 1.)
     return 1.e9
 @wp.kernel
-def project(F: wp.array(dtype=wp.int32), P3: A3, PHI: A3, U: A3, V: A3, W: A3, MU: A3, MV: A3, MW: A3, WU: A3, WV: A3, WW: A3, up: float, ip: int, nx: int, ny: int, nz: int):
+def project(F: wp.array(dtype=wp.int32), P3: A3, PHI: A3, U: A3, V: A3, W: A3, MU: A3, MV: A3, MW: A3, WU: A3, WV: A3, WW: A3, UP: wp.array(dtype=float), ip: int, nx: int, ny: int, nz: int):
     i, j, k = wp.tid()
     if k < nz:
         MU[i, j, k] = 0.
-        if i <= ip: U[i, j, k] = up; MU[i, j, k] = 1.
+        if i <= ip: U[i, j, k] = UP[wp.min(j, ny - 1)]; MU[i, j, k] = 1.
         elif i < nx and WU[i, j, k] > 0.:
             g = pd(F, P3, PHI, i - 1, j, k, i, j, k, ny, nz)
             if g < 1.e8: U[i, j, k] -= g; MU[i, j, k] = 1.
@@ -270,7 +269,7 @@ def paddle():
             for _ in range(4): y = H / (k * shore.DEPTH) * math.tanh(k * (c * s - y))
             x[i] += (y + H / (k * shore.DEPTH))
     x -= x[0]; return np.arange(n) * dt, x
-PT, PX = paddle(); print('[w] grid', nx, ny, nz, 'paddle travel %.2f m' % PX[-1], flush=True)
+PT, PX = paddle(); TALL, LATE = shore.swell((np.arange(ny) + .5) * dx - shore.WY / 2); print('[w] grid', nx, ny, nz, 'paddle travel %.2f m' % PX[-1], flush=True)
 # ---- fill
 rs = np.random.default_rng(1); g = (np.arange(PPC) + .5) / PPC; ci, ck = np.meshgrid(np.arange(nx), np.arange(nz), indexing='ij'); zmax = -Z0 / dx; L_ = []
 for j in range(ny):
@@ -305,7 +304,7 @@ while t < T:
     dt = min(1 / 100, 1.6 * dx / max(vmax, .5)); tn = nf / FPS; hit = False
     if t + dt >= tn - 1e-6: dt = max(tn - t, 1e-5); hit = True
     if n % 6 == 0: sort()
-    xp = 1.0 + (np.interp(t + dt, PT, PX)) / dx; up = float((np.interp(t + dt, PT, PX) - np.interp(t, PT, PX)) / dt); ip = int(xp)
+    xp = 1.0 + (np.interp(t + dt, PT, PX)) / dx; up = wp.array(((np.interp(t + dt - LATE, PT, PX) - np.interp(t - LATE, PT, PX)) / dt * TALL).astype(np.float32), dtype=float, device=D); ip = int(xp)
     for x in (U, V, W, MU, MV, MW, CC): x.zero_()
     wp.launch(p2g, NP, [P, Q, U, V, W, MU, MV, MW, CC, nx, ny, nz], device=D)
     for f, m, e in ((U, MU, EU), (V, MV, EV), (W, MW, EW)): wp.launch(norm, f.shape, [f, m], device=D); wp.copy(e, f)
