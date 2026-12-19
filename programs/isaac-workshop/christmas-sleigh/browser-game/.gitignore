@@ -1,0 +1,6 @@
+web/scene.json
+web/gait.json
+web/*.jpg
+model/
+web-icon.png
+node_modules/

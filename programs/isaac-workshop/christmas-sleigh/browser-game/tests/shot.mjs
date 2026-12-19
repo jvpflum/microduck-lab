@@ -1,0 +1,7 @@
+import {chromium} from 'playwright-core';import http from 'http';import fs from 'fs';import path from 'path';
+const W=process.env.GAME_WEB||new URL('../web',import.meta.url).pathname,ty={'.html':'text/html','.js':'text/javascript','.json':'application/json','.jpg':'image/jpeg','.glb':'model/gltf-binary'};
+const s=http.createServer((q,r)=>{const f=W+(q.url==='/'?'/index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':ty[path.extname(f)]||'application/octet-stream','content-security-policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'"});r.end(fs.readFileSync(f))}).listen(0,'127.0.0.1');await new Promise(r=>s.on('listening',r));
+export const url='http://127.0.0.1:'+s.address().port+'/';
+export const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist','--mute-audio']});
+export async function open(o={viewport:{width:1280,height:720}}){const p=await b.newPage(o);p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log('[c]',m.text().slice(0,400))});p.on('pageerror',e=>console.log('[pageerror]',String(e.stack).slice(0,600)));await p.goto(url);await p.waitForFunction(()=>window.__g,null,{timeout:40000});return p}
+export const end=async()=>{await b.close();s.close()};
