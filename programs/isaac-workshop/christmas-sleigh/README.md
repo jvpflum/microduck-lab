@@ -55,6 +55,7 @@ python build_scene.py
 python shots.py out=out\test frames=60 spp=48              one test frame from every shot
 python shots.py out=out\still w=3840 h=2160 spp=192 blend=.04 still=4k t=9.5 dx=1.36
 python shots.py out=out\film w=3840 h=2160 spp=96          all 792 frames in 4K; resumes if stopped
+python shots.py out=out\stills w=3840 h=2160 spp=192 views=views.json   a list of still cameras
 ```
 
 More options: `pick=A:60,E:205` renders single frames, `cam=x,y,z,tx,ty,tz,focal` sets a free

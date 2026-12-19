@@ -115,7 +115,7 @@ def main():
         if not P_: [z.set(np.zeros((0,3)),[]) for z in CO]; return
         P_,Z,K=np.concatenate(P_),np.concatenate(Z)+1e-5,np.concatenate(K)
         for k in range(4): CO[k].set(P_[K==k],Z[K==k])
-    BASE={}
+    BASE={}; VW={}   # VW: the still being taken, when a list of views is given
     def rel(path,M):   # move a prop about its resting place, M in the parent's frame
         if path not in BASE: BASE[path]=UsdGeom.Xformable(S.GetPrimAtPath(path)).GetLocalTransformation()
         setm(path,BASE[path]*M)
@@ -160,7 +160,7 @@ def main():
         for k,(n,m) in enumerate(MI.items()): m.Set(float(3200*(.55+.75*(.5+.5*math.sin(2*math.pi*(C*.55+k/4)))**1.5)))
         magic(T,dx,C); finale(C); tx_=-2.4+(clock*.34+1.0)%6.2; STK[1]=tz[3][1]; STK[2]=tz[3][2]+.098; party(C,tx_)
         for k,(rz_,px,py) in enumerate(((-122,.94,.67),(-116,1.23,.70))):   # the dogs watch the sleigh go by and wag their tails
-            p_=SM.Transform(V3(.35,0,.2)); yw=math.degrees(math.atan2(p_[1]-py,p_[0]-px))-rz_; yw=(yw+180)%360-180; yw=max(-38,min(38,yw*.6)); ro=6*math.sin(C*.9+k*2.1)+3*math.sin(C*2.1+k); setm('/World/Dog%d/head'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(1,0,0),ro)*Gf.Rotation(V3(0,1,0),-3+2*math.sin(C*1.3+k))*Gf.Rotation(V3(0,0,1),yw))*Gf.Matrix4d().SetTranslate(V3(.018,0,.196)))
+            p_=VW.get('look') or SM.Transform(V3(.35,0,.2)); yw=math.degrees(math.atan2(p_[1]-py,p_[0]-px))-rz_; yw=(yw+180)%360-180; yw=max(-38,min(38,yw*.6)); ro=6*math.sin(C*.9+k*2.1)+3*math.sin(C*2.1+k); setm('/World/Dog%d/head'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(1,0,0),ro)*Gf.Rotation(V3(0,1,0),-3+2*math.sin(C*1.3+k))*Gf.Rotation(V3(0,0,1),yw))*Gf.Matrix4d().SetTranslate(V3(.018,0,.196)))
             setm('/World/Dog%d/tail'%k,Gf.Matrix4d().SetRotate(Gf.Rotation(V3(0,0,1),32*math.sin(C*13+k*1.7)))*Gf.Matrix4d().SetTranslate(V3(-.122,0,.046)))
         for k,m in enumerate(GM): m.Set(float(GI*(.45+1.1*(.5+.5*math.sin(2*math.pi*(C*.5-k/5)))**2)))
         LG[0].Set(float(5200*(.35+.65*(math.sin(C*9)+math.sin(C*23.7)>-.2)))); LG[1].Set(float(5200*(.35+.65*(math.sin(C*13+1)+math.sin(C*31.1)>-.4))))
@@ -200,14 +200,18 @@ def main():
             for _ in range(10): app.update()
             rep.orchestrator.step(rt_subframes=12); Image.fromarray(np.asarray(an.get_data())[...,:3].astype(np.uint8)).save(os.path.join(out,'off_%s.png'%(o_ or 'none')))
         jobs=[]
+    if 'views' in a:   # a list of stills: name, sleigh x, clock, eye, target, focal length, f-stop, focus point
+        jobs=[('view',v) for v in json.load(open(os.path.join(R,a['views'])))]; jobs=[j for j in jobs if 'only' not in a or j[1]['name'] in a['only'].split(',')]
     if 'pick' in a: jobs=[(z.split(':')[0],int(z.split(':')[1])) for z in a['pick'].split(',')]
     for nm,i in jobs:
         if nm=='still': clock,_,T0_,dx,cf=(19.,1,float(a.get('t',9.52)),float(a.get('dx',1.33)),None); T=T0_; fn='still_%s.png'%i
+        elif nm=='view': VW.clear(); VW.update(i); T=i.get('t',6.5); dx=X(T)-i['x']; clock=i['clock']; cf=None; fn='%s.png'%i['name']
         else: clock,ln,ts,dx,cf=SH[nm]; T=ts+i/FPS; clock+=i/FPS; fn='%s_%04d.png'%(nm,i)
         fp_=os.path.join(out,fn)
         if os.path.exists(fp_) and not a.get('force'): continue
         if cur!=(nm,dx): TR.reset(dx); cur=(nm,dx)
         x=X(T)-dx; eye,tgt,f,fs_,foc=cf(i/(ln*FPS-1),x) if cf else ((2.12,-1.60,.34),(.32,.22,.43),31,8.,(.95,-.05,.18))
+        if nm=='view': eye,tgt,f,fs_,foc=i['eye'],i['tgt'],i['f'],i['fstop'],i.get('focus',i['tgt'])
         if 'cam' in a: c_=[float(z) for z in a['cam'].split(',')]; eye,tgt,f,fs_,foc=c_[:3],c_[3:6],c_[6],9.,c_[3:6]
         tm=time.time(); frame(T,dx,clock,eye,tgt,f,fs_,foc)
         if n==0:
