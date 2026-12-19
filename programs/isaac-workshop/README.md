@@ -24,6 +24,9 @@ MicroDucks pulling a sleigh through a snowy forest. It is a showcase, not a loco
 It also has a [browser game](christmas-sleigh/browser-game/README.md).
 The [Unreal game](christmas-sleigh-unreal/README.md) turns that scene into a drivable Windows game with ray tracing and DLSS.
 
+The [beach](beach/README.md) is a separate set of path-traced stills: MicroDucks surfing, building a
+sandcastle and sunbathing beside a breaking wave from a GPU fluid simulation. The ducks are posed by hand.
+
 ![Actual native workshop capture](media/workshop-cabinet-clearance.png)
 
 This is an unedited native stopped-timeline render after a cabinet-clearance

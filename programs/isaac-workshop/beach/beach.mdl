@@ -1,0 +1,48 @@
+mdl 1.7;
+import ::df::*;
+import ::math::*;
+import ::scene::*;
+import ::state::*;
+import ::tex::*;
+
+// Sea water. A smooth refracting surface with real absorption, and white foam where the simulation put it.
+// "foam" is the share of the surface covered; the lace texture decides which spots are covered first.
+export material SeaWater(
+    uniform texture_2d lace = texture_2d(), uniform texture_2d ripple = texture_2d(),
+    uniform color absorb = color(2.4, .42, .20), uniform color glow = color(.03, .38, .42), uniform float milk = .06, uniform float ripple_strength = .10, uniform float lace_tile = .85, uniform float ripple_tile = .60)
+= let {
+    float f = scene::data_lookup_float("foam", 0.0);
+    float3 uv = state::texture_coordinate(0);
+    float l = tex::lookup_float(lace, float2(uv.x, uv.y) / lace_tile);
+    float w = math::smoothstep(1.0 - f - .10, 1.0 - f + .16, l) * math::smoothstep(.02, .10, f);
+    float3 r = tex::lookup_float3(ripple, float2(uv.x, uv.y) / ripple_tile) * 2.0 - 1.0;
+    float3 n = math::normalize(state::normal() + ripple_strength * (1.0 - w) * (r.x * state::texture_tangent_u(0) + r.y * state::texture_tangent_v(0)));
+    // fine bubbles and silt scatter light inside a wave; this stands in for them, and lets a wave with the sun behind it glow
+    bsdf water = df::weighted_layer(weight: milk, layer: df::diffuse_transmission_bsdf(tint: glow), base: df::specular_bsdf(tint: color(1.0), mode: df::scatter_reflect_transmit));
+    bsdf foam = df::weighted_layer(weight: .72, layer: df::diffuse_reflection_bsdf(tint: color(.93, .95, .96), roughness: .5), base: df::diffuse_transmission_bsdf(tint: color(.80, .92, .92)));
+} in material(
+    ior: color(1.333),
+    surface: material_surface(scattering: df::weighted_layer(weight: w, layer: foam, base: water, normal: n)),
+    volume: material_volume(absorption_coefficient: absorb));
+
+// Sand. "wet" darkens it and adds a film of water; "sun" is the sunlight that reaches it through the waves.
+export material Sand(
+    uniform texture_2d dif = texture_2d(), uniform texture_2d nor = texture_2d(), uniform float tile = .40, uniform float bump = 1.0)
+= let {
+    float wet = scene::data_lookup_float("wet", 0.0);
+    color sun = scene::data_lookup_color("sun", color(1.0));
+    float3 uv = state::texture_coordinate(0);
+    float2 p = float2(uv.x, uv.y) / tile;
+    float2 q = float2(uv.x * .83 - uv.y * .56, uv.x * .56 + uv.y * .83) / (tile * 2.7);
+    color c = tex::lookup_color(dif, p) * (.72 + .28 * math::luminance(tex::lookup_color(dif, q)) / .52);
+    color dark = math::pow(c, color(1.45, 1.55, 1.65)) * .62;
+    color k = math::lerp(c, dark, math::smoothstep(0.0, .55, wet)) * sun;
+    float3 r = tex::lookup_float3(nor, p) * 2.0 - 1.0;
+    float film = math::smoothstep(.62, .95, wet);
+    float3 n = math::normalize(state::normal() + bump * (1.0 - .6 * wet) * (r.x * state::texture_tangent_u(0) + r.y * state::texture_tangent_v(0)));
+    float3 nf = math::normalize(state::normal() + .10 * bump * (1.0 - film) * (r.x * state::texture_tangent_u(0) + r.y * state::texture_tangent_v(0)));
+    float rough = math::lerp(.45, .035, film);
+    bsdf body = df::diffuse_reflection_bsdf(tint: k, roughness: .6);
+} in material(
+    surface: material_surface(scattering: df::fresnel_layer(ior: 1.33, weight: math::smoothstep(.15, .75, wet), layer: df::microfacet_ggx_smith_bsdf(roughness_u: rough * rough, tint: color(1.0), mode: df::scatter_reflect),
+        base: df::weighted_layer(weight: 1.0, layer: body, normal: n), normal: nf)));
