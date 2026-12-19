@@ -1,0 +1,11 @@
+# Unreal output, the DLSS plug-in and imported assets stay out of Git
+game/Binaries/
+game/Intermediate/
+game/Saved/
+game/DerivedDataCache/
+game/Plugins/
+game/Content/
+Import/
+Source-art/
+Builds/
+Tests/
