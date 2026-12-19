@@ -21,6 +21,7 @@ pending. Five actual Halloween preview views passed all 13 capture-integrity che
 
 The [Christmas sleigh run](christmas-sleigh/README.md) is a separate holiday video card: physics-driven
 MicroDucks pulling a sleigh through a snowy forest. It is a showcase, not a locomotion result.
+The [Unreal game](christmas-sleigh-unreal/README.md) turns that scene into a drivable Windows game with ray tracing and DLSS.
 
 ![Actual native workshop capture](media/workshop-cabinet-clearance.png)
 
