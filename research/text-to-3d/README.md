@@ -1,9 +1,12 @@
-# Text to 3D props
+# Text to 3D props: an experiment
 
-Type an idea, pick a picture, get a textured 3D model that opens in Omniverse, Blender, Unreal and
-on an iPhone. Built for background props in the [Christmas sleigh scene](../christmas-sleigh/), and
-then pushed further on one hard case, a rocking horse, to see whether generated models can stand next
-to hand-built ones.
+**Outcome: not as good as our original technique.** The props in the
+[Christmas sleigh scene](../../programs/isaac-workshop/christmas-sleigh/) are modeled by hand in code and
+Blender, and that stays the way we make them. Nothing in this folder is used in that scene, its film or its games.
+
+We wanted to know if typing an idea could give us props as good as the snowman and the sled. We built a small
+web page for it, the Prop Maker, and tested one hard case, a rocking horse, in 4K beside the hand-built props.
+Even after a polish pass, the hand-built props looked best. This folder keeps the code and what we learned.
 
 No model weights, textures, generated models, rendered frames or private addresses are in this folder.
 
@@ -31,8 +34,8 @@ The result is one full model (about 200,000 triangles, 4096 px textures), one li
 | `prop-maker/gen3d.py` | One picture to a textured GLB through ComfyUI. `--high` is for close-ups |
 | `prop-maker/export.py` | GLB to finished GLB, USD and USDZ, then runs the OpenUSD validators |
 | `prop-maker/server.py`, `static/` | The Prop Maker web page |
-| `horse/` | The two ways we brought the rocking horse up to the scene's standard |
-| `scene/` | Layers and cameras that place the horse in the sleigh scene without changing it |
+| `horse/` | The two ways we tried to bring the rocking horse up to the scene's standard |
+| `scene/` | Layers, cameras and a small patch for rendering the horse in the sleigh scene without changing it |
 
 ## Set it up
 
@@ -75,7 +78,7 @@ sudo tailscale serve --bg --https=9458 unix:$HOME/prop-maker/http.sock
   share. Each copy is checked by SHA-256 before the local one is dropped. If the share is away, the files wait.
 - Remove moves a prop to `_removed`. It never deletes.
 
-## Making a generated prop match hand-built ones
+## Trying to match the hand-built props
 
 A prop straight from the generator looks fine in the background and weak beside the sled in a 4K
 close-up. We tried two fixes on the rocking horse.
@@ -113,7 +116,8 @@ belong to our particular horse. For another body, read new ones off `measure.py`
 builders in `tack.py` work on any shape.
 
 **In the scene.** Copy `scene/` into `XMAS_ROOT`, with the horse in `hybrid\` or `horse\` beside it. The
-layer sits on top of `scene.usdc`, so the original is untouched. This renders the three 4K cameras:
+layer sits on top of `scene.usdc`, so the original is untouched. The scene's own `shots.py` has no `scene=` or
+`sharp=1` option, so apply `scene/shots-options.patch` to a copy of it first. This renders the three 4K cameras:
 
 ```text
 python shots.py out=out\horse scene=scene_hybrid.usda views=views_horse.json only=horse-tight,horse-close,horse-wide sharp=1 w=3840 h=2160 spp=128
@@ -122,7 +126,7 @@ python shots.py out=out\horse scene=scene_hybrid.usda views=views_horse.json onl
 ## What we learned
 
 - **Blurry close-ups were the renderer, not the model.** Omniverse streams textures and kept low-resolution
-  copies. `sharp=1` in `shots.py` turns streaming off, on the command line and again before the stage opens.
+  copies. `sharp=1` in the patch turns streaming off, on the command line and again before the stage opens.
   It uses more GPU memory.
 - **The generator cannot see what the picture hides.** Our horse came back with the lower half of one hind leg
   missing. Always look at the far side. `prep.py` mirrors the good leg and blends the join.
@@ -139,8 +143,8 @@ python shots.py out=out\horse scene=scene_hybrid.usda views=views_horse.json onl
 - **Watch shared memory.** On the Spark the lowest free memory was 29 GB for a normal build and 13.8 GB for the
   largest one, beside a language model. On the render machine, two 4K renders at once ran out of GPU
   memory, so check that nothing else is rendering.
-- **Where each way fits.** Use generated props as they are for the background, the mix for something
-  organic in the foreground, and code or Blender for anything made of straight edges and repeated parts.
+- **Hand-built still wins.** The generated horse took 24 minutes to build and then needed its own repair and paint
+  scripts, and it still looked weaker than the sled. Use generated props for quick ideas, not for finished scenes.
 
 Known gap: the mixed horse's eyes look flat up close.
 
@@ -151,8 +155,8 @@ Known gap: the mixed horse's eyes look flat up close.
 - This public copy was run from a clean folder. `gen3d.py` sends ComfyUI the same instructions as the two
   scripts we used. The page starts, and refuses a visitor without the right login. The mixed horse rebuilt
   with identical geometry, and its textures matched in all but 0.001% of pixels.
-- `scene=` and `sharp=1` in `shots.py` were carried over from our own copy of that script. They have not
-  been rendered from this version. The 10-minute idle stop has not been tested on its own.
+- `shots-options.patch` was carried over from our own copy of `shots.py`. It has not been rendered from this
+  version. The 10-minute idle stop has not been tested on its own.
 - There are no automated tests.
 
 ## Credits and licenses
