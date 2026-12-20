@@ -1,0 +1,9 @@
+@echo off
+set BARX=-2.4
+set BAR=.24
+set BARV=.08
+set TONGUES=-9.3,1.8,7.5
+set BEACH_ROOT=%USERPROFILE%\mdbeach5
+set BEACH_ISAAC_CACHE=%USERPROFILE%\isaac-venv\ov\Lib\site-packages\isaacsim\extscache
+set BEACH_DUCK_USD=%USERPROFILE%\path\to\microduck_allcollisions_backlash.usd
+%USERPROFILE%\isaac-venv\ov\Scripts\python.exe %*

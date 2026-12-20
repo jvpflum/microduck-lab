@@ -114,6 +114,7 @@ def strands(path, P0, D, L, m, w=.0005, curl=0.):
     P0, D = np.asarray(P0, float), np.asarray(D, float); n = len(P0); L = np.broadcast_to(np.asarray(L, float), (n,))[:, None]; D = D / np.linalg.norm(D, axis=1)[:, None]; dn = np.array([0, 0, -1.]) * curl; P = np.stack([P0, P0 + D * L * .35 + dn * L * .04, P0 + D * L * .7 + dn * L * .22, P0 + D * L + dn * L * .62], 1)
     g = UsdGeom.BasisCurves.Define(S, path); g.CreateTypeAttr('linear'); g.CreatePointsAttr(A3(P.reshape(-1, 3))); g.CreateCurveVertexCountsAttr(Vt.IntArray([4] * n)); g.CreateWidthsAttr(Vt.FloatArray.FromNumpy(np.tile(np.array([w, w * .9, w * .6, w * .12], np.float32), n))); g.SetWidthsInterpolation('vertex'); bind(g.GetPrim(), m)
 # ---- the duck
+JOINTS = {}   # path of each duck -> its joints: link, rest placement, direction of turning. A film turns them frame by frame
 BODY = dict(white=((.86, .86, .84), (1, .42, .01)), teal=((.02, .45, .45), (1, .25, .02)), purple=((.32, .14, .60), (1, .50, .02)), green=((.02, .30, .16), (1, .50, .02)), navy=((.02, .05, .17), (1, .50, .02)), yellow=((.95, .60, .05), (1, .22, .02)), coral=((.86, .16, .10), (1, .58, .06)))
 def duck(path, m, pose, color):
     """Reference the MicroDuck, turn its joints to `pose` (radians) and paint it. Returns a function that fixes a prop to a link, given in the standing robot's own frame."""
@@ -126,9 +127,9 @@ def duck(path, m, pose, color):
     for p in Usd.PrimRange(r.GetPrim()):
         if 'Joint' in p.GetTypeName() and not p.GetName().startswith('passive'): body[p.GetName()] = p.GetParent()
         if p.HasAttribute('physics:rigidBodyEnabled'): p.GetAttribute('physics:rigidBodyEnabled').Set(False)
-    rest = {k: c.GetLocalToWorldTransform(p) * base for k, p in body.items()}
+    rest = {k: c.GetLocalToWorldTransform(p) * base for k, p in body.items()}; JOINTS[path] = dict(root=np.array(m).tolist(), color=color, pose={k: float(v) for k, v in pose.items()}, links={})
     for k, q in pose.items():
-        sgn = rest[k].TransformDir(V3(0, 0, 1)); ref = {'yaw': sgn[2], 'roll': sgn[0]}.get(k.rsplit('_', 1)[-1], -sgn[1]); q = q * (1 if ref > 0 else -1); b = UsdGeom.Xformable(body[k]); l = b.GetLocalTransformation(); b.ClearXformOpOrder(); b.AddTransformOp(opSuffix='pose').Set(Gf.Matrix4d().SetRotate(Gf.Rotation(V3(0, 0, 1), math.degrees(q))) * l)
+        sgn = rest[k].TransformDir(V3(0, 0, 1)); ref = {'yaw': sgn[2], 'roll': sgn[0]}.get(k.rsplit('_', 1)[-1], -sgn[1]); q = q * (1 if ref > 0 else -1); b = UsdGeom.Xformable(body[k]); l = b.GetLocalTransformation(); JOINTS[path]['links'][k] = (str(body[k].GetPath()), np.array(l).tolist(), 1 if ref > 0 else -1); b.ClearXformOpOrder(); b.AddTransformOp(opSuffix='pose').Set(Gf.Matrix4d().SetRotate(Gf.Rotation(V3(0, 0, 1), math.degrees(q))) * l)
     for p in Usd.PrimRange(r.GetPrim()):
         if p.IsA(UsdGeom.Mesh):
             n = p.GetName()

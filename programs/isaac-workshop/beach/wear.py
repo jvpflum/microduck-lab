@@ -71,20 +71,23 @@ def mask(p, frame_='PlasticYellow', Z=.1325):
     for s in (-1, 1): y = side(.084, zl(.084), s, .0022); rbox(p + '/bk%d' % (s + 1), (.0845, y, zl(.084)), (.0075, .0036, .0105), frame_, .0014)
     r = .0046; x = .066; y1 = side(x, zl(x), 1, .0030 + r); C = soft([(.0905, .012, .1015), (.0915, .022, .1000), (.0880, .036, .0995), (.0800, .0475, .1020), (.0730, y1 + .0035, .1090), (.0690, y1 + .0018, .1200), (x, y1, zl(x)), (.062, y1 + .0005, .158), (.057, y1 + .001, .182), (.051, y1 + .0005, .206), (.046, y1 - .0015, .222)], 1); t = np.linspace(0, 1, len(C)); from scipy.interpolate import CubicSpline
     C = CubicSpline(t, C)(np.linspace(0, 1, 70)); tube(p + '/t', C, r, frame_, 20, cap=False); tube(p + '/tt', C[-9:], r + .0006, 'PlasticRed', 20, cap=False); tube(p + '/ti', C[-2:] - (0, 0, .0004), r * .8, 'Black', 16); sph(p + '/mp', C[0], (.0040, .0075, .0042), 'Rubber', 20); ring(p + '/clip', (x, y1, zl(x)), r + .0010, .0013, 'Rubber', 40, 10)
-def lei(p, seed=0):
+def lei(p, seed=0, lie=0.):
     """a flower garland that lies on the shoulders round the neck and hangs over the chest"""
-    xf(p); g = np.random.default_rng(seed); b = np.linspace(0, 2 * math.pi, 181)[:-1]; x = .013 + .0300 * np.cos(b); y = .0285 * np.sin(b) * (1 - .18 * np.cos(b)); fr = np.clip((x - .013) / .0300, 0, 1); top = np.array([.3 - hit(T['body'], np.array((q, w, .3)), np.array((0, 0, -1.))) for q, w in zip(x, y)]); top = np.where(np.isfinite(top), top, .0385); z = np.where(fr > 0, np.minimum(top, .0385) - .021 * fr ** 2.0, top) + .0052; x = x + .0020 * fr; C = np.c_[x, y, z]
+    xf(p); g = np.random.default_rng(seed); b = np.linspace(0, 2 * math.pi, 181)[:-1]; x = .013 + .0300 * np.cos(b); y = .0285 * np.sin(b) * (1 - .18 * np.cos(b)); fr = np.clip((x - .013) / .0300, 0, 1); top = np.array([.3 - hit(T['body'], np.array((q, w, .3)), np.array((0, 0, -1.))) for q, w in zip(x, y)]); top = np.where(np.isfinite(top), top, .0385); z = np.where(fr > 0, np.minimum(top, .0385) - .021 * fr ** 2.0, top) + .0052; x = x + .0020 * fr; 
+    if lie:   # a duck that leans back: the front half slides down and lies on the chest
+        z = z - lie * fr ** 1.2; f = np.array([.3 - hit(T['body'], np.array((.3, w, min(h, .030))), np.array((-1., 0, 0))) for w, h in zip(y, z)]); f = np.where(np.isfinite(f), f, x) + .0052; x = np.where(fr > .30, np.minimum(x, f), x)
+    C = np.c_[x, y, z]
     for _ in range(25): C = .5 * C + .25 * (np.roll(C, 1, 0) + np.roll(C, -1, 0))
     tube(p + '/s', np.r_[C, C[:2]], .0011, 'Leaf', 8, cap=False); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.r_[C, C[:1]], axis=0), axis=1))]; n = 30; mid = C.mean(0) - (0, 0, .03)
     for k in range(n): q = [np.interp((k + .5) / n * L[-1], L, np.r_[C[:, i], C[:1, i]]) for i in range(3)]; o = np.array(q) - mid; o[2] = abs(o[2]) * (.9 + .5 * (k % 2)); o += g.normal(size=3) * .010; flower(p + '/f%d' % k, trs((0, 0, 0), g.uniform(0, 72), g.uniform(.60, .74)) * frame(np.array(q) + g.normal(size=3) * .0008, (.3, 1, .2), o), ('Petal', 'PetalY', 'PetalW')[k % 3])
 def ring_(p, cols, R=.0865, t=.0300, z=.0320, turn=15, tilt=0):
     """a swim ring round the body, resting on the hips. The hole clears the trunk, the tube stays above the legs"""
     import props; props.swimring(p, trs((-.006, 0, z), turn, 1, tilt), R, t, cols)
-def points(path, M, names=None):
+def points(path, M, names=None, exact=False):
     """every vertex of a duck in the frame M"""
     c = UsdGeom.XformCache(); B = M.GetInverse(); o = []
     for p in Usd.PrimRange(K.S.GetPrimAtPath(path)):
-        if p.IsA(UsdGeom.Mesh) and UsdGeom.Imageable(p).ComputePurpose() != 'guide' and (names is None or any(n in str(p.GetPath()) for n in names)): v = np.array(UsdGeom.Mesh(p).GetPointsAttr().Get()); o.append((np.c_[v, np.ones(len(v))] @ np.array(c.GetLocalToWorldTransform(p) * B))[:, :3])
+        if p.IsA(UsdGeom.Mesh) and UsdGeom.Imageable(p).ComputePurpose() != 'guide' and (names is None or (p.GetName() in names if exact else any(n in str(p.GetPath()) for n in names))): v = np.array(UsdGeom.Mesh(p).GetPointsAttr().Get()); o.append((np.c_[v, np.ones(len(v))] @ np.array(c.GetLocalToWorldTransform(p) * B))[:, :3])
     return np.concatenate(o)
 def lounger(chair, path, M, color='teal', look=.35, back=38, at=(.057, .0882), thigh=76, calf=34, toes=36):
     """A duck that sits in a deck chair: back against the cloth, weight in the seat, legs over the front rail, heels on the sand.
@@ -92,4 +95,4 @@ def lounger(chair, path, M, color='teal', look=.35, back=38, at=(.057, .0882), t
     r = math.radians; D = trs((at[0], 0, at[1]), 0, 1, -back) * M; h = r(thigh - back) - math.atan2(V1[0], -V1[1]); k = r(calf - back) - h; q = dict(head(-.50, -.04, look, .05)); e = r(toes - back) - h - k
     for s, d in (('left', 1), ('right', -1)): q.update({s + '_hip_pitch': h + .03 * d, s + '_knee': k, s + '_ankle': e, s + '_hip_yaw': .10 * d, s + '_hip_roll': 0})
     xf(path); fx = duck(path, D, q, color); P = points(path, M); low = P[P[:, 0] > .125][:, 2].min(); print('[chair] heels %.1f mm above the sand' % (low * 1e3), flush=True); import props; props.chair(chair, M, load=P[(P[:, 0] < props.CHAIR_B[0] + .004) & (np.abs(P[:, 1]) < .080)]); B = props.CHAIR_B; d = np.hypot(P[:, 0] - B[0], P[:, 2] - B[1]).min(); print('[chair] legs clear the rail by %.1f mm' % ((d - .0064) * 1e3), flush=True)
-    sunhat(fx('head_roll', 'sunhat'), tilt=13, brim=.034); shades(fx('head_roll', 'shades')); lei(fx(None, 'lei')); return fx
+    sunhat(fx('head_roll', 'sunhat'), tilt=13, brim=.034); shades(fx('head_roll', 'shades')); lei(fx(None, 'lei'), lie=.016); return fx
