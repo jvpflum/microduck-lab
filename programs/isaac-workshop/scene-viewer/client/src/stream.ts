@@ -92,8 +92,9 @@ export class VideoStream {
 
   constructor(private host: string, private ev: StreamEvents, private paused: () => boolean) {
     const v = this.video;
-    const tick = () => {
-      this.frames++;
+    // count what the browser showed, not our callbacks: two frames close together share one callback
+    const tick = (_: number, meta: { presentedFrames: number }) => {
+      this.frames = meta.presentedFrames;
       (v as any).requestVideoFrameCallback(tick);
     };
     if ('requestVideoFrameCallback' in v) (v as any).requestVideoFrameCallback(tick);
@@ -192,7 +193,7 @@ export class VideoStream {
 
   private measure() {
     const now = performance.now();
-    this.fps = ((this.frames - this.lastCount) * 1000) / (now - this.lastT);
+    this.fps = (Math.max(0, this.frames - this.lastCount) * 1000) / (now - this.lastT); // a new stream counts from 0
     this.lastCount = this.frames;
     this.lastT = now;
     // the rig sends frames even when nothing moves, so a long silence means the stream died without saying so

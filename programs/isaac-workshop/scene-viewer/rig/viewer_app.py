@@ -118,6 +118,7 @@ def clean_view():
         walk(win._ViewportWindow__viewport_layers)
     except Exception as e:
         print("[viewer] overlay layers:", repr(e), flush=True)
+    win.viewport_api.fill_frame = True  # render the window's own shape; the default is 16:9 with black bars beside it
     win.undock()  # docked, it sits 4 px down under an empty tab strip
     return win
 
@@ -298,29 +299,56 @@ def thin_instances(stage, rule, around):
     print(f"[viewer] lighter copies for {n_props} distant props, {len(made)} prototypes", flush=True)
 
 
+def live_water(stage, src, name, look):
+    """The live_water.mdl stand-in, fed with the textures and tiling of the sea material bound to src."""
+    bound = UsdShade.MaterialBindingAPI(src).ComputeBoundMaterial()[0]
+    real = next((UsdShade.Shader(p) for p in Usd.PrimRange(bound.GetPrim()) if p.IsA(UsdShade.Shader)), None)
+    mat = UsdShade.Material.Define(stage, f"/Viewer/{name}Mat")
+    sh = UsdShade.Shader.Define(stage, f"/Viewer/{name}Mat/Shader")
+    sh.SetSourceAsset(Sdf.AssetPath(os.path.join(HERE, "live_water.mdl").replace("\\", "/")), "mdl")
+    sh.SetSourceAssetSubIdentifier("LiveWater", "mdl")
+    for k in ("lace", "ripple", "bubble", "silt_col", "ripple_strength", "lace_tile", "ripple_tile"):
+        inp = real.GetInput(k) if real else None
+        v = inp.Get() if inp else None
+        if v is None:
+            continue
+        if isinstance(v, Sdf.AssetPath):  # textures are relative to the scene's own layer, not to ours
+            v = Sdf.AssetPath(v.resolvedPath or v.path)
+        new = sh.CreateInput(k, inp.GetTypeName())
+        new.Set(v)
+        if inp.GetAttr().GetColorSpace():
+            new.GetAttr().SetColorSpace(inp.GetAttr().GetColorSpace())
+    for k, v in look.items():
+        if isinstance(v, (list, tuple)):
+            sh.CreateInput(k, Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*v))
+        else:
+            sh.CreateInput(k, Sdf.ValueTypeNames.Float).Set(float(v))
+    mat.CreateSurfaceOutput("mdl").ConnectToSource(sh.ConnectableAPI(), "out")
+    return mat
+
+
 def make_swaps(stage, cfg):
-    """Real-time stand-ins, on the session layer. Water lying millimetres above sand comes out black in the real-time
-    renderer, so while the camera moves "hide" prims are left out and "gloss" prims ({path: [r, g, b]}) are drawn as a
-    plain shiny surface; the path tracer always gets the real thing."""
+    """Real-time stand-ins, on the session layer. The real-time renderer draws deep water nearly black and thin water over
+    sand fully black, so while the camera moves each "water" mesh ({path: {material inputs}}) shows a twin with an ordinary
+    glossy material, and "hide" prims are left out. The path tracer always gets the real thing. Twins share their geometry
+    with the original, and showing one instead of the other takes under 0.1 s where rebinding materials takes 0.3 s."""
     out = []
-    for path in list(cfg.get("hide", [])) + list(cfg.get("gloss", {})):
+    for path in cfg.get("hide", []):
         out.append((UsdGeom.Imageable(stage.GetPrimAtPath(path)), False))
-    for i, (path, color) in enumerate(cfg.get("gloss", {}).items()):
-        mat = UsdShade.Material.Define(stage, f"/Viewer/Gloss{i}Mat")
-        sh = UsdShade.Shader.Define(stage, f"/Viewer/Gloss{i}Mat/Shader")
-        sh.SetSourceAsset(Sdf.AssetPath("OmniPBR.mdl"), "mdl")
-        sh.SetSourceAssetSubIdentifier("OmniPBR", "mdl")
-        sh.CreateInput("diffuse_color_constant", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
-        sh.CreateInput("reflection_roughness_constant", Sdf.ValueTypeNames.Float).Set(0.04)
-        sh.CreateInput("specular_level", Sdf.ValueTypeNames.Float).Set(1.0)
-        mat.CreateSurfaceOutput("mdl").ConnectToSource(sh.ConnectableAPI(), "out")
+    for i, (path, look) in enumerate(cfg.get("water", {}).items()):
         src = stage.GetPrimAtPath(path)
-        holder = UsdGeom.Xform.Define(stage, f"/Viewer/Gloss{i}")
+        if not src:
+            print(f"[viewer] live_swap: no prim {path}", flush=True)
+            continue
+        mat = live_water(stage, src, f"Water{i}", look)
+        holder = UsdGeom.Xform.Define(stage, f"/Viewer/Water{i}")
         holder.AddTransformOp().Set(UsdGeom.Xformable(src.GetParent()).ComputeLocalToWorldTransform(0))
-        twin = stage.DefinePrim(f"/Viewer/Gloss{i}/Mesh", src.GetTypeName())
+        twin = stage.DefinePrim(f"/Viewer/Water{i}/Mesh", src.GetTypeName())
         twin.GetReferences().AddInternalReference(path)
         UsdShade.MaterialBindingAPI.Apply(twin).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
-        out.append((UsdGeom.Imageable(twin), True))
+        if look.get("sheet", 1.0) < 1.0:
+            UsdGeom.PrimvarsAPI(twin).CreatePrimvar("doNotCastShadows", Sdf.ValueTypeNames.Bool).Set(True)
+        out += [(UsdGeom.Imageable(src), False), (UsdGeom.Imageable(twin), True)]
     return out
 
 

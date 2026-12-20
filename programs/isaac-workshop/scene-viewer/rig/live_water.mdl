@@ -1,0 +1,39 @@
+mdl 1.7;
+import ::df::*;
+import ::math::*;
+import ::scene::*;
+import ::state::*;
+import ::tex::*;
+
+// A stand-in for refracting sea water while the camera moves. The real-time renderer follows light through a deep, absorbing
+// volume for too few bounces, so waves come out nearly black and thin films over sand fully black. This is an ordinary glossy
+// surface that carries the colour the light would have picked up inside: deep teal where one looks down into the water, bright
+// turquoise where a wave stands up and the sky shines through it. Foam uses the same data and textures as the real material.
+// "sheet" below 1 leaves out that share of the clear water, so a thin film shows the wet sand under it and keeps its foam.
+export material LiveWater(
+    uniform texture_2d lace = texture_2d(), uniform texture_2d ripple = texture_2d(), uniform texture_2d bubble = texture_2d(),
+    uniform color deep = color(.015, .20, .23), uniform color bright = color(.06, .62, .60), uniform color silt_col = color(.62, .58, .46),
+    uniform float sheet = 1.0, uniform float ripple_strength = .72, uniform float lace_tile = 1.10, uniform float ripple_tile = .80)
+= let {
+    float f = scene::data_lookup_float("foam", 0.0);
+    float silt = scene::data_lookup_float("silt", 0.0);
+    float calm = scene::data_lookup_float("calm", 0.0);
+    float3 uv = state::texture_coordinate(0);
+    float3 fl = scene::data_lookup_float3("flow", uv);
+    float2 p = float2(fl.x, fl.y) / lace_tile;
+    float l = .80 * tex::lookup_float(lace, p) + .20 * tex::lookup_float(lace, float2(p.y * 3.1 + .37, p.x * 3.1));
+    float w = math::smoothstep(1.0 - f - .16, 1.0 - f + .12, l) * math::smoothstep(.01, .08, f);
+    float bb = tex::lookup_float(bubble, float2(fl.x, fl.y) / .12);
+    float3 r1 = tex::lookup_float3(ripple, float2(uv.x * .42, uv.y) / ripple_tile) * 2.0 - 1.0;
+    float3 r2 = tex::lookup_float3(ripple, float2(uv.x * .62 + uv.y * .21 + .3, uv.y * .83 - uv.x * .12) / (ripple_tile * .61)) * 2.0 - 1.0;
+    float rs = ripple_strength * (1.0 - calm);
+    float3 n = math::normalize(state::normal() + rs * (.62 * r1.x + .38 * r2.x) * state::texture_tangent_u(0) + rs * (.62 * r1.y + .38 * r2.y) * state::texture_tangent_v(0));
+    float up = math::abs(state::transform_normal(state::coordinate_internal, state::coordinate_world, state::normal()).z);
+    float stand = math::smoothstep(.02, .55, 1.0 - up);
+    color body = math::lerp(math::lerp(deep, bright, stand), silt_col, math::saturate(silt * 1.2));
+    bsdf water = df::fresnel_layer(ior: 1.333, layer: df::microfacet_ggx_smith_bsdf(roughness_u: .03, mode: df::scatter_reflect), base: df::diffuse_reflection_bsdf(tint: body), normal: n);
+    bsdf foam = df::diffuse_reflection_bsdf(tint: color(.94, .955, .96) * (.75 + .25 * bb), roughness: .4);
+} in material(
+    surface: material_surface(
+        scattering: df::weighted_layer(weight: w, layer: foam, base: water)),
+    geometry: material_geometry(cutout_opacity: math::max(w, sheet)));
