@@ -10,7 +10,7 @@ const CTL = q.get('ctl') || `${HOST}:8212`;
 localStorage.setItem('mdview.host', HOST);
 
 const pref = {
-  res: localStorage.getItem('mdview.res') || 'native',
+  res: localStorage.getItem('mdview.res') || '1440',
   sens: Number(localStorage.getItem('mdview.sens') || 1),
   invert: localStorage.getItem('mdview.invert') === '1',
 };

@@ -20,7 +20,8 @@ built for smooth, low-latency exploration rather than for editing:
 - **Intents, not positions.** The browser sends "move forward, turn 12 px" at 60 Hz. The rig integrates them every
   rendered frame with frame-rate-independent damping (`rig/camera.py`), so uneven Wi-Fi packets never show up as
   judder. Intents expire after 0.3 s, so a dropped connection can't leave the camera drifting.
-- **Two renderers, chosen for you.** While the camera moves you see RTX Real-Time 2.0 with DLSS, at a steady 60 fps in 1080p on an RTX 5090. About 0.6 s after
+- **Two renderers, chosen for you.** While the camera moves you see RTX Real-Time 2.0 with DLSS, at a steady 60 fps
+  in 1080p and 1440p (the default) on an RTX 5090. *Retina* goes up to 4K and is sharper, but the video can lag 0.2 s. About 0.6 s after
   it stops, the viewer switches to the path tracer and refines the frame to hero quality (256 samples by default; the badge shows how far along it is),
   so a pause looks like the final film stills. *Live* and *Path traced* pin either one.
 - **Lighter distant props.** A scene can list heavy props to `thin` (the Christmas trees' needles): far copies use a
