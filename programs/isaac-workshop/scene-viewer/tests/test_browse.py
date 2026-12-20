@@ -97,3 +97,17 @@ def test_blend_files_are_listed_as_projects_with_their_preview(tmp_path):
 def test_usd_only_browser_ignores_blend(tmp_path):
     _blend(str(tmp_path / "a.blend"))
     assert Browser([str(tmp_path)]).scan() == []
+
+
+def test_a_folder_can_be_one_project_with_a_chosen_file(tmp_path):
+    from browse import projects
+
+    touch(str(tmp_path / "twin" / "v1" / "house.usda"), 900)
+    touch(str(tmp_path / "twin" / "v2" / "house.usda"), 10)
+    touch(str(tmp_path / "shop" / "Fox 20261219-010113-517a" / "Fox.usdz"))
+    b = Browser([{"path": str(tmp_path / "twin"), "name": "House twin", "one": True, "open": "v2\\house.usda"},
+                 {"path": str(tmp_path / "shop"), "name": "Shop"}])
+    ps = {p["title"]: p for p in projects(b.scan())}
+    assert sorted(ps) == ["Fox", "House twin"]
+    assert ps["House twin"]["files"] == 2
+    assert b.entry(ps["House twin"]["best"])["rel"] == "v2/house.usda"

@@ -24,6 +24,7 @@ ap.add_argument("--config", default=os.path.join(HERE, "scenes.json"))
 ap.add_argument("--scene", default=None)
 ap.add_argument("--open", default=None, help="open this USD file first (the project hub uses this)")
 ap.add_argument("--open-title", default=None)
+ap.add_argument("--open-id", default=None, help="the hub's id for that file, used to name its preview")
 ap.add_argument("--public-ip", default=os.environ.get("MDVIEW_PUBLIC_IP", ""))
 ap.add_argument("--ctl-port", type=int, default=int(os.environ.get("MDVIEW_CTL_PORT", "8212")))
 ap.add_argument("--ctl-host", default=os.environ.get("MDVIEW_CTL_HOST", "127.0.0.1"),
@@ -77,6 +78,7 @@ from camera import CameraRig  # noqa: E402
 from ctlserver import ControlServer  # noqa: E402
 
 S = carb.settings.get_settings()
+FILM_ISO = S.get("/rtx/post/tonemap/filmIso") or 100.0
 BASE = {k: S.get(k) for v in SCENES.values() for k in v.get("settings", {})}  # one scene's look must not leak into the next
 
 
@@ -162,7 +164,7 @@ R = dict(  # render state the client can change
     dlss=int(CFG.get("dlss", 0)),  # 0 performance, 1 balanced, 2 quality, 3 auto
     fg=False, dof=False, ev=0.0, hero_spp=int(CFG.get("hero_spp", 256)), bloom=True,
 )
-st = dict(scene=None, loading=None, loading_since=0.0, cam_op=None, cam=None, still=0.0, rendermode=None,
+st = dict(thumb=None, ev_base=0.0, scene=None, loading=None, loading_since=0.0, cam_op=None, cam=None, still=0.0, rendermode=None,
           swaps=[], hero_n=0, fstop_scale=100.0, up_y=False, last_client=time.time(), bookmarks=[], user_bm={}, timeline=None)
 
 
@@ -231,8 +233,9 @@ def apply_render():
     S.set("/rtx/pathtracing/adaptiveSampling/enabled", False)
     for k, v in SCENES.get(st["scene"] or "", {}).get("settings", {}).items():
         S.set(k, v)
-    if st["cam"] is not None:
-        st["cam"].GetExposureAttr().Set(float(R["ev"]))
+    # the renderer ignores the camera's own exposure attribute (measured: no change from -10 to +10), so use the film speed
+    iso = SCENES.get(st["scene"] or "", {}).get("settings", {}).get("/rtx/post/tonemap/filmIso", FILM_ISO)
+    S.set("/rtx/post/tonemap/filmIso", float(iso) * 2.0 ** (float(R["ev"]) + st["ev_base"]))
     if R["mode"] == "live":
         set_rendermode(LIVE)
     elif R["mode"] == "pt":
@@ -246,7 +249,6 @@ def make_camera(stage):
     cam.CreateHorizontalApertureAttr(36.0)
     cam.CreateVerticalApertureAttr(20.25)
     cam.CreateClippingRangeAttr(Gf.Vec2f(0.01, 2000))
-    cam.CreateExposureAttr(float(R["ev"]))
     st["cam_op"] = cam.AddTransformOp(opSuffix="viewer")
     st["cam"] = cam
     VIEW.viewport_api.camera_path = CAM
@@ -387,9 +389,13 @@ def send_browse(cid=None):
                        scanning=BROWSER.scanning, scanned_at=int(BROWSER.scanned_at)), cid)
 
 
-def open_path(path, title=None, blurb=""):
-    """Open any USD file by path. Only the hub may ask for this (it holds the token), never the browser."""
+def open_path(path, title=None, blurb="", thumb=None):
+    """Open any USD file by path. Only the hub may ask for this (it holds the token), never the browser. `thumb` is the
+    hub's id for it: the first finished picture of the opening shot becomes its card's preview."""
     path = os.path.abspath(path)
+    folder = os.environ.get("MDVIEW_THUMBS", "")
+    ok = folder and thumb and re.fullmatch(r"[0-9a-f]{12}", thumb) and not os.path.isfile(os.path.join(folder, thumb + ".png"))
+    st["thumb"] = os.path.join(folder, thumb + ".png") if ok else None
     for k, v in SCENES.items():
         if not v.get("browsed") and os.path.normcase(os.path.abspath(os.path.expandvars(v["usd"]))) == os.path.normcase(path):
             return open_scene(k)
@@ -410,6 +416,7 @@ def open_file(fid):
     for k, v in SCENES.items():  # a configured scene keeps its shots and settings
         if not v.get("browsed") and os.path.normcase(os.path.abspath(os.path.expandvars(v["usd"]))) == os.path.normcase(e["path"]):
             return open_scene(k)
+    st["thumb"] = None  # opened from the Browse panel: not the hub's file
     sid = "file-" + fid
     SCENES[sid] = dict(name=e["title"], blurb=f'{e["root"]} / {e["rel"]}', usd=e["path"], browsed=True)
     open_scene(sid)
@@ -449,7 +456,7 @@ def finish_open():
     sid = st["loading"]
     sc = SCENES[sid]
     stage = ctx.get_stage()
-    st.update(scene=sid, loading=None, rendermode=None, swaps=[], up_y=UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y)
+    st.update(scene=sid, loading=None, rendermode=None, swaps=[], ev_base=0.0, up_y=UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y)
     make_camera(stage)
     st["swaps"] = make_swaps(stage, sc.get("live_swap", {}))
     st["bookmarks"] = scene_bookmarks(sid)
@@ -463,7 +470,11 @@ def finish_open():
             if home:  # shots from inside: move at about walking pace, more only where the place is really large
                 walk = 1.5 / (UsdGeom.GetStageMetersPerUnit(stage) or 1.0)
                 speed = speed or min(fb["speed"], max(walk, fb["speed"] * 6 / 25))
-            if not has_lights(stage):
+            if has_lights(stage):
+                # Blender's lights are in watts, where 1 is white; Omniverse expects about 1000 nits for that
+                if from_blender(stage):
+                    st["ev_base"] = 10.0 + float(stage.GetRootLayer().customLayerData.get("blenderExposure", 0.0))
+            else:
                 add_lights(stage)
                 ctl.broadcast(dict(t="toast", msg="This file has no lights, so the viewer added its own"))
         home = home or fb
@@ -499,6 +510,8 @@ def file_cameras(stage, radius):
         path = prim.GetPath().pathString
         if not prim.IsA(UsdGeom.Camera) or path.startswith(("/Viewer", "/OmniverseKit_")):
             continue
+        if UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.EarliestTime()) == Gf.Matrix4d(1):
+            continue  # never placed: a render script moves it, and the origin is usually inside something
         c = UsdGeom.Camera(prim).GetCamera(Usd.TimeCode.EarliestTime())
         eye, fwd = c.frustum.position, c.frustum.ComputeViewDirection()
         d = c.focusDistance if 0.02 * radius < c.focusDistance < 2 * radius else 0.5 * radius
@@ -508,8 +521,14 @@ def file_cameras(stage, radius):
     return [b for _, b in sorted(out, key=lambda x: x[0])][:12]
 
 
+def from_blender(stage):
+    return stage.GetRootLayer().documentation.startswith("Blender")
+
+
 def has_lights(stage):
-    return any(p.HasAPI(UsdLux.LightAPI) for p in stage.Traverse(Usd.TraverseInstanceProxies()))
+    """Blender always writes its world as a dome, often near black, so there only lamps count."""
+    return any(p.HasAPI(UsdLux.LightAPI) and not (from_blender(stage) and p.IsA(UsdLux.DomeLight))
+               for p in stage.Traverse(Usd.TraverseInstanceProxies()))
 
 
 def add_lights(stage):
@@ -618,7 +637,7 @@ def handle(cid, m):
     elif t == "open_path":
         tok = os.environ.get("MDVIEW_TOKEN", "")
         if tok and m.get("token") == tok and isinstance(m.get("path"), str):
-            open_path(m["path"], m.get("title"), m.get("blurb", ""))
+            open_path(m["path"], m.get("title"), m.get("blurb", ""), str(m.get("thumb", "")))
     elif t == "render":
         for k in ("mode", "dlss", "fg", "dof", "ev", "hero_spp", "bloom"):
             if k in m:
@@ -678,7 +697,7 @@ GPU = Gpu()
 
 def main():
     if args.open:
-        open_path(args.open, args.open_title)
+        open_path(args.open, args.open_title, thumb=args.open_id)
     else:
         open_scene(args.scene or CFG.get("default_scene") or next(iter(SCENES)))
     BROWSER.scan_async(lambda: ctl.n_clients and send_browse())
@@ -725,6 +744,8 @@ def main():
             if rig.update(dt):
                 push_camera()
                 st["still"] = 0.0
+                if time.time() - st["loading_since"] > 5 and st["hero_n"]:
+                    st["thumb"] = None  # moved away before the opening shot was finished
             else:
                 st["still"] += dt
             if R["mode"] == "auto":  # live renderer while moving, path tracer once the camera settles
@@ -738,6 +759,9 @@ def main():
                 print(f"[viewer] first picture of {st['scene']} after {time.time() - st['loading_since']:.0f}s", flush=True)
                 hello()
         st["hero_n"] = st["hero_n"] + 1 if st["rendermode"] == HERO and st["still"] > 0 else 0
+        if st["thumb"] and not st["loading"] and st["hero_n"] * HERO_STEP >= min(64, R["hero_spp"]):
+            capture_viewport_to_file(VIEW.viewport_api, st["thumb"])
+            st["thumb"] = None
         if now - fps_t >= 0.5:
             fps, fps_t = frames / (now - fps_t), now
             frames = 0

@@ -23,6 +23,9 @@ function Get-Viewer {
         $c = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
         if ($c -and $c.CommandLine -like '*viewer_app.py*') { return Get-Process -Id $id -ErrorAction SilentlyContinue }
     }
+    # one the project hub started: it has no PID file
+    $c = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*viewer_app.py*' } | Select-Object -First 1
+    if ($c) { return Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue }
     return $null
 }
 
@@ -36,7 +39,13 @@ switch ($Action) {
             "cd /d `"$Here`"",
             "`"$Python`" -u `"$Here\hub.py`" --config `"$Here\scenes.json`" > `"$Work\hub.log`" 2>&1"
         ) | Set-Content -Encoding ASCII $HubCmd
-        cmd /c "schtasks /Create /F /TN MicroduckProjectHub /SC ONLOGON /RL LIMITED /IT /TR `"$HubCmd`" >nul 2>&1"
+        # no console window to close by accident, and no 3-day limit (the default for scheduled tasks)
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        Register-ScheduledTask -Force -TaskName MicroduckProjectHub `
+            -Action (New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless cmd.exe /c `"$HubCmd`"") `
+            -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $me) `
+            -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited) `
+            -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) | Out-Null
         cmd /c "schtasks /Run /TN MicroduckProjectHub >nul 2>&1"
         Start-Sleep 3
         Get-Content (Join-Path $Work 'hub.log') -Tail 5

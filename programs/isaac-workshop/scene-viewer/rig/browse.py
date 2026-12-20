@@ -5,6 +5,7 @@ id from the list, never a path, so the control channel can't be used to read arb
 """
 import hashlib
 import os
+import re
 import threading
 import time
 
@@ -40,8 +41,12 @@ def title_of(stem, root):
 
 
 def thumb_for(path):
-    """Kit saves a preview next to a file it saved: <dir>/.thumbs/256x256/<file>.png."""
+    """Kit saves a preview next to a file it saved: <dir>/.thumbs/256x256/<file>.png. The Prop Maker keeps the
+    picture a model was made from beside it: <name>_picture.png."""
     d, f = os.path.split(path)
+    p = os.path.join(d, os.path.splitext(f)[0] + "_picture.png")
+    if os.path.isfile(p):
+        return p
     for sub in ("256x256", "512x512", ""):
         p = os.path.join(d, ".thumbs", sub, f + ".png")
         if os.path.isfile(p):
@@ -70,6 +75,9 @@ class Browser:
             base = r["path"]
             if not os.path.isdir(base):
                 continue
+            if items and not self.scanned_at:  # first scan: show what is found so far, a network share can take minutes
+                self._publish(items)
+            favourite = r.get("open", "").replace("\\", "/").lower()
             for d, dirs, files in os.walk(base):
                 depth = os.path.relpath(d, base).count(os.sep) + (0 if d == base else 1)
                 dirs[:] = sorted(x for x in dirs if x.lower() not in self.skip and not x.startswith("."))
@@ -89,6 +97,7 @@ class Browser:
                         name=os.path.splitext(f)[0], title=title_of(os.path.splitext(f)[0], r["name"]), ext=os.path.splitext(f)[1][1:].lower(), size=s.st_size,
                         mtime=int(s.st_mtime), kind=kind_of(f, s.st_size, depth, rel.split(os.sep)[:-1]), thumb=thumb_for(p) is not None,
                         host=r.get("host", ""), app="blender" if f.lower().endswith(BLEND_EXT) else "omniverse",
+                        one=bool(r.get("one")), favourite=rel.replace("\\", "/").lower() == favourite,
                     ))
                     if f.lower().endswith(BLEND_EXT) and not any(x.lower() in PART_DIRS for x in rel.split(os.sep)[:-1]):
                         items[-1]["kind"] = "scene"  # a .blend is a whole project file, whatever its size
@@ -98,11 +107,15 @@ class Browser:
                         break
                 if len(items) >= self.max_files:
                     break
-        items.sort(key=lambda x: (x["kind"] != "scene", -x["mtime"]))
+        items = self._publish(items)
+        self.scanned_at = time.time()
+        return items
+
+    def _publish(self, items):
+        items = sorted(items, key=lambda x: (x["kind"] != "scene", -x["mtime"]))
         with self._lock:
             self.items = items
             self.by_id = {x["id"]: x for x in items}
-            self.scanned_at = time.time()
         return items
 
     def scan_async(self, done):
@@ -158,6 +171,8 @@ def frame_bounds(lo, hi, z_up=True):
 def project_key(item):
     """Files straight in a root form one project (the root); files further down belong to the root's subfolder."""
     parts = item["rel"].split("/")
+    if item.get("one"):  # the config says this folder is a single project, however it is laid out
+        return item["root"]
     if len(parts) > 1 and parts[0].lower() not in PART_DIRS:
         return item["root"] + "/" + parts[0]
     if item.get("app") == "blender":  # loose .blend files are each a project of their own
@@ -167,7 +182,7 @@ def project_key(item):
 
 def projects(items, pinned=()):
     """Group files into projects and pick the file to open for each: a configured scene, then a viewer bake, then a
-    real scene over a part, then the biggest, newest. Sorted with the most recently touched project first."""
+    real scene over a part, then the biggest, newest. A root can name its own with "open". Configured scenes come first, then the most recently touched."""
     pinned = {os.path.normcase(p) for p in pinned}
     groups = {}
     for it in items:
@@ -175,12 +190,13 @@ def projects(items, pinned=()):
     out = []
     for key, files in groups.items():
         def score(x):
-            return (os.path.normcase(x.get("path", "")) in pinned, "viewer" in x["name"].lower(), x["kind"] == "scene",
+            return (bool(x.get("favourite")), os.path.normcase(x.get("path", "")) in pinned, "viewer" in x["name"].lower(), x["kind"] == "scene",
                     x["app"] == "omniverse", x["size"], x["mtime"])
         best = max(files, key=score)
         if best["kind"] != "scene" and len(files) > 1 and not any(f["kind"] == "scene" for f in files):
             pass  # a folder of parts only is still worth listing, opened at its biggest part
         root, _, sub = key.partition("/")
+        sub = re.sub(r"[ _-]\d{8}-\d{6}(-[0-9a-f]{4,})?$", "", sub)  # a maker's time stamp and run id
         title = sub.replace("_", " ").replace("-", " ").strip() if sub else root
         if sub and title.lower() in GENERIC:
             title = f"{root} \u00b7 {title}"
@@ -191,7 +207,7 @@ def projects(items, pinned=()):
             thumb=next((f["id"] for f in sorted(files, key=score, reverse=True) if f["thumb"]), None),
             pinned=os.path.normcase(best.get("path", "")) in pinned,
         ))
-    out.sort(key=lambda p: -p["mtime"])
+    out.sort(key=lambda p: (not p["pinned"], -p["mtime"]))
     return out
 
 

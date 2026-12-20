@@ -1,4 +1,4 @@
-// Microduck Viewer client: video from the rig, camera intents back to it, and the glass UI around both.
+// Scene Viewer client: video from the rig, camera intents back to it, and the glass UI around both.
 import { Control, Msg } from './ctl';
 import { VideoStream, netStats } from './stream';
 import { SceneBrowser } from './browser';
@@ -100,8 +100,8 @@ ctl.on('hello', (m: Msg) => {
   else if (current) showLoading('Starting the video stream…', null, HOST);
 });
 ctl.on('loading', (m: Msg) => {
-  const nm = scenes.find((s) => s.id === m.scene)?.name ?? m.scene;
-  showLoading(`Loading ${nm}`, m.p > 0 ? m.p : null, m.msg || '');
+  const nm = scenes.find((s) => s.id === m.scene)?.name;
+  showLoading(nm ? `Loading ${nm}` : 'Loading…', m.p > 0 ? m.p : null, m.msg || '');
 });
 ctl.on('render', (m: Msg) => { render = m.render; syncPanel(); });
 ctl.on('cam', (m: Msg) => { cam = m.cam; syncPanel(); });
@@ -133,7 +133,7 @@ setInterval(async () => {
 // ---------------------------------------------------------------- scenes + shots
 function drawScenes() {
   const nav = $('scenes');
-  nav.replaceChildren(...scenes.map((s) => {
+  nav.replaceChildren(...scenes.filter((s) => !opts.hub || s.id === current).map((s) => {
     const b = document.createElement('button');
     b.className = (s.id === current ? 'on ' : '') + ((s as any).browsed ? 'browsed' : '');
     b.innerHTML = `${esc(s.name)}<small>${esc(s.blurb || '')}</small>`;

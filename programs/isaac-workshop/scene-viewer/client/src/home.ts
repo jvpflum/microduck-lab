@@ -82,7 +82,7 @@ export class Home {
     const g = st.gpu || {};
     const others = (g.apps || []).filter((a: any) => !/python|kit/i.test(a.name) || st.state !== 'running');
     const busy = (g.util ?? 0) > 50;
-    const who = others.filter((a: any) => a.gb >= 0.5).map((a: any) => `${a.name} ${a.gb} GB`).join(', ');
+    const who = others.filter((a: any) => a.gb === null || a.gb >= 0.5).map((a: any) => (a.gb === null ? a.name : `${a.name} ${a.gb} GB`)).join(', ');
     const chip = $('h-gpu');
     chip.className = 'gpu-chip' + (busy ? ' busy' : '');
     chip.textContent = g.total ? `GPU ${busy ? `${g.util}% busy` : 'free'} · ${(g.total - g.used).toFixed(0)} of ${g.total.toFixed(0)} GB free` : 'GPU status unknown';

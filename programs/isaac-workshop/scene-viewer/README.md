@@ -56,6 +56,15 @@ into `hub.client`, then `mdview.ps1 hub-install` (starts at sign-in; `hub-restar
 inbound TCP on the hub port from the Mac's address only. The hub answers only the networks in `allow`, sends the page
 ids rather than paths, and keeps the viewer's own control channel on loopback, reached through the hub.
 
+A root holds one project per subfolder; give it `"one": true` when the whole folder is a single project, and
+`"open": "sub\\file.blend"` to choose what its card opens. Every other file is still one search away. `"cover": "picture.png"` sets its
+picture. Without one, the card gets a picture of the opening shot the first time someone opens it. Requests from
+other web pages are refused, and scripts stored inside a `.blend` are never run.
+
+What carries over from Blender: shapes, image textures, lamps, cameras (it starts on the scene's active one) and
+exposure. Procedural materials become one flat colour, roughness and glow each, because USD can't carry the nodes. Fog
+boxes and anything hidden from renders are left out. Links to other `.blend` files keep their own materials as they are.
+
 ## Open any scene on the rig
 
 *▦ Browse* (or `/`) lists every USD file under the rig's scene folders (`browse_roots` in `scenes.json`), newest
@@ -120,6 +129,7 @@ On the rig, once:
 | `rig/camera.py` | Fly / orbit / glide camera, pure Python and unit tested (`tests/`) |
 | `rig/live_water.mdl` | Glossy stand-in for refracting sea water in real-time mode |
 | `rig/hub.py` | Always-on project hub: lists projects, converts Blender files, starts and stops the viewer |
+| `rig/blend_export.py` | Runs inside Blender: writes the open `.blend` as USD the viewer can draw |
 | `rig/ctlserver.py` | Standard-library WebSocket + read-only HTTP for stills, on its own thread |
 | `rig/mdview.ps1` | Start / stop / status on Windows |
 | `client/` | Vite + TypeScript client, no framework |

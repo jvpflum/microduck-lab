@@ -7,7 +7,8 @@ folders on this machine and on network shares, and starts the RTX viewer only wh
 viewer exits by itself when its page closes, so the GPU is only in use while someone is looking.
 
 Standard library only. Listens on the address in the config (the rig's Tailscale address) and answers only the
-networks in `allow`, because it can start GPU work and list file names.
+networks in `allow`, because it can start GPU work and list file names. A web page on an allowed machine could still
+make that machine's browser call us, so requests must also name the hub as their host and come from its own page.
 """
 import argparse
 import asyncio
@@ -39,11 +40,13 @@ ALLOW = [ipaddress.ip_network(n) for n in HUB.get("allow", ["127.0.0.0/8"])]  # 
 CLIENT = os.path.expandvars(HUB.get("client", os.path.join(HERE, "..", "client", "dist")))
 WORK = os.path.expandvars(HUB.get("work", os.path.join(os.path.expanduser("~"), "mdview")))
 CACHE = os.path.join(WORK, "cache")
+THUMBS = os.path.join(CACHE, "thumbs")  # small previews; the viewer adds one the first time a file is opened
 PY = os.path.expandvars(HUB.get("python", sys.executable))
 BLENDER = os.path.expandvars(HUB.get("blender", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"))
 PUBLIC_IP = HUB.get("public_ip", "")
+NAMES = {HOST.lower(), "localhost", "127.0.0.1", *(n.lower() for n in HUB.get("names", []))}  # addresses the page is opened at
 CTL = ("127.0.0.1", int(HUB.get("ctl_port", 8212)))
-os.makedirs(CACHE, exist_ok=True)
+os.makedirs(THUMBS, exist_ok=True)
 
 roots = list(CFG.get("browse_roots") or []) + list(HUB.get("roots", []))
 BROWSER = Browser(roots, max_depth=int(CFG.get("browse_depth", 5)), skip=CFG.get("browse_skip", ()), blend=True)
@@ -59,6 +62,9 @@ def log(*a):
 
 
 # ---------------------------------------------------------------- GPU: what is using it, so nobody is surprised
+HEAVY = {"blender", "python", "kit", "unrealeditor", "isaac-sim", "resolve", "afterfx"}
+
+
 def gpu():
     out = dict(used=None, total=None, util=None, apps=[])
     try:
@@ -72,49 +78,45 @@ def gpu():
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for ln in a.stdout.strip().splitlines():
             parts = [x.strip() for x in ln.split(",")]
-            if len(parts) == 3 and parts[2].replace(".", "").isdigit():
-                name = os.path.basename(parts[1]).replace(".exe", "")
+            if len(parts) != 3:
+                continue
+            name = os.path.basename(parts[1].replace("\\", "/")).replace(".exe", "")
+            if parts[2].replace(".", "").isdigit():
                 out["apps"].append(dict(name=name, gb=round(float(parts[2]) / 1024, 1)))
+            elif name.lower() in HEAVY:  # Windows hides per-app memory and lists every desktop app: name the known ones
+                out["apps"].append(dict(name=name, gb=None))
+        if os.name == "nt" and not out["apps"]:  # without admin rights the driver hides the names: ask Windows
+            t = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=5,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            names = {ln.split('","')[0].strip('"').replace(".exe", "") for ln in t.splitlines()}
+            out["apps"] = [dict(name=n, gb=None) for n in sorted(names) if n.lower() in HEAVY - {"python"}]
     except Exception:
         pass
     return out
 
 
 # ---------------------------------------------------------------- Blender -> USD, cached by file and time
-BLEND_EXPORT = r"""
-import bpy, sys
-out = sys.argv[sys.argv.index('--') + 1]
-kw = dict(filepath=out, export_materials=True, generate_preview_surface=True, export_textures=True,
-          relative_paths=True, export_animation=False, selected_objects_only=False, visible_objects_only=True)
-while True:
-    try:
-        bpy.ops.wm.usd_export(**kw); break
-    except TypeError as e:  # option names move between Blender versions: drop the one it doesn't know
-        bad = [k for k in kw if k != 'filepath' and k in str(e)]
-        if not bad: raise
-        kw.pop(bad[0])
-print('USD_EXPORT_OK', out)
-"""
+BLEND_EXPORT = os.path.join(HERE, "blend_export.py")
 
 
 def blend_to_usd(path):
-    key = hashlib.sha1(os.path.normcase(path).encode()).hexdigest()[:12]
+    key = hashlib.sha1(os.path.normcase(path).encode() + open(BLEND_EXPORT, "rb").read()).hexdigest()[:12]
     out_dir = os.path.join(CACHE, "blend", key)
     out = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + ".usdc")
     if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(path):
         return out
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
-    script = os.path.join(out_dir, "export.py")
-    open(script, "w").write(BLEND_EXPORT)
+    part = out[:-5] + ".part.usdc"  # renamed when whole, so a cut-off export is never taken for the cached one
     if not os.path.isfile(BLENDER):
         raise RuntimeError("Blender isn't installed where the hub expects it (hub.blender in scenes.json)")
     t = time.time()
-    r = subprocess.run([BLENDER, "-b", path, "--python", script, "--", out], capture_output=True, text=True,
-                       timeout=int(HUB.get("blend_timeout", 900)), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if "USD_EXPORT_OK" not in r.stdout or not os.path.isfile(out):
+    r = subprocess.run([BLENDER, "-b", "--factory-startup", "--disable-autoexec", path, "--python", BLEND_EXPORT, "--", part],
+                       capture_output=True, text=True, timeout=int(HUB.get("blend_timeout", 900)), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if "USD_EXPORT_OK" not in r.stdout or not os.path.isfile(part):
         tail = (r.stdout + r.stderr).strip().splitlines()[-6:]
         raise RuntimeError("Blender couldn't export it: " + " | ".join(tail))
+    os.replace(part, out)
     log(f"converted {os.path.basename(path)} in {time.time() - t:.0f}s")
     return out
 
@@ -151,9 +153,10 @@ def send_viewer(msg):
         s.sendall(struct.pack(">BB", 0x88, 0x80) + b"\0\0\0\0")
 
 
-def start_viewer(path, title):
-    env = dict(os.environ, OMNI_KIT_ACCEPT_EULA="YES", MDVIEW_TOKEN=TOKEN)
-    cmd = [PY, "-u", os.path.join(HERE, "viewer_app.py"), "--config", args.config, "--open", path, "--open-title", title]
+def start_viewer(path, title, fid):
+    env = dict(os.environ, MDVIEW_THUMBS=THUMBS, OMNI_KIT_ACCEPT_EULA="YES", MDVIEW_TOKEN=TOKEN)
+    cmd = [PY, "-u", os.path.join(HERE, "viewer_app.py"), "--config", args.config, "--open", path, "--open-title", title,
+           "--open-id", fid]
     if PUBLIC_IP:
         cmd += ["--public-ip", PUBLIC_IP]
     logf = open(os.path.join(WORK, "viewer.log"), "w")
@@ -190,11 +193,11 @@ def open_project(item, title):
             path = blend_to_usd(path)
         if viewer_alive():
             S.update(step="Opening in the running viewer…")
-            send_viewer(dict(t="open_path", token=TOKEN, path=path, title=title, blurb=f'{item["root"]} / {item["rel"]}'))
+            send_viewer(dict(t="open_path", token=TOKEN, path=path, title=title, thumb=item["id"], blurb=f'{item["root"]} / {item["rel"]}'))
             S.update(state="running", step="")
             return
         S.update(step="Starting the RTX viewer on the GPU…")
-        S["proc"] = start_viewer(path, title)
+        S["proc"] = start_viewer(path, title, item["id"])
         t0 = time.time()
         while time.time() - t0 < 180:
             if S["proc"].poll() is not None:
@@ -222,11 +225,62 @@ def watchdog():
 
 
 # ---------------------------------------------------------------- HTTP
+COVERS = {r["name"]: os.path.join(r["path"], r["cover"]) for r in BROWSER.roots if r.get("cover")}
+
+
+def cover_of(p):
+    """The picture chosen in the config for a root that is a single project."""
+    c = COVERS.get(p["root"])
+    return c if c and p["title"] == p["root"] and os.path.isfile(c) else None
+
+
+def small(src, name):
+    """A card-sized JPEG of a big picture, kept in the cache. Without Pillow the original is sent."""
+    out = os.path.join(THUMBS, name + ".small.jpg")
+    if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src):
+        return out
+    try:
+        from PIL import Image
+
+        im = Image.open(src).convert("RGB")
+        im.thumbnail((960, 960))
+        im.save(out + ".part", "JPEG", quality=86)
+        os.replace(out + ".part", out)
+        return out
+    except Exception as e:
+        log("preview:", e)
+        return src
+
+
+def preview(fid):
+    """(bytes, type) for a file's card, best first: the viewer's own picture, one saved by Kit, Blender or the Prop Maker."""
+    for r in BROWSER.roots:
+        if fid == "cover-" + hashlib.sha1(r["name"].encode()).hexdigest()[:12] and COVERS.get(r["name"]):
+            src = COVERS[r["name"]]
+            return (open(small(src, fid), "rb").read(), "image/jpeg") if os.path.isfile(src) else None
+    p = BROWSER.path(fid)
+    if not p:
+        return None
+    own = os.path.join(THUMBS, fid + ".png")
+    src = own if os.path.isfile(own) else thumb_for(p)
+    if src:
+        f = small(src, fid)
+        return open(f, "rb").read(), mimetypes.guess_type(f)[0] or "image/png"
+    png = blend_thumbnail(p) if p.lower().endswith(".blend") else None
+    return (png, "image/png") if png else None
+
+
 def listing():
     files = BROWSER.listing()
     raw = {x["id"]: x for x in BROWSER.items}
+    seen = {f[:-4] for f in os.listdir(THUMBS) if f.endswith(".png")}
+    for f in files:
+        f["thumb"] = f["thumb"] or f["id"] in seen
     with_paths = [dict(f, path=raw[f["id"]]["path"]) for f in files if f["id"] in raw]
     projs = [{k: v for k, v in p.items() if k != "key"} for p in projects(with_paths, PINNED)]
+    for p in projs:
+        if cover_of(p):
+            p["thumb"] = "cover-" + hashlib.sha1(p["root"].encode()).hexdigest()[:12]
     return dict(projects=projs, files=files, roots=[dict(name=r["name"], host=r.get("host", "")) for r in BROWSER.roots],
                 scanning=BROWSER.scanning, scanned_at=int(BROWSER.scanned_at))
 
@@ -243,6 +297,15 @@ def allowed(writer):
     except (TypeError, ValueError):
         return False
     return any(ip in n for n in ALLOW)
+
+
+def same_site(hdr, changes):
+    """Refuse other web pages: the Host must be ours (DNS rebinding), and anything that acts must come from our page."""
+    host = hdr.get("host", "").lower()
+    if host.rsplit(":", 1)[0] not in NAMES:
+        return False
+    origin = hdr.get("origin", "").lower()
+    return not changes or not origin or origin.split("://", 1)[-1] == host
 
 
 async def respond(writer, code, body, ctype="application/json", extra=""):
@@ -304,6 +367,8 @@ async def handle(reader, writer):
     path, _, query = target.partition("?")
     hdr = {k.strip().lower(): v.strip() for k, _, v in
            (ln.partition(":") for ln in head.decode("latin-1").split("\r\n")[1:] if ":" in ln)}
+    if not same_site(hdr, method != "GET" or "upgrade" in hdr):
+        return await respond(writer, "403 Forbidden", dict(error="open the hub at its own address"))
     body = b""
     if int(hdr.get("content-length", 0) or 0):
         body = await reader.readexactly(min(65536, int(hdr["content-length"])))
@@ -313,21 +378,15 @@ async def handle(reader, writer):
     if path.startswith("/v/"):
         return await pipe(head, reader, writer, path[2:])
     if path == "/api/projects":
-        if "rescan=1" in query or not BROWSER.scanned_at:
+        if "rescan=1" in query:
             BROWSER.scan_async(lambda: None)
         return await respond(writer, "200 OK", listing())
     if path == "/api/status":
         return await respond(writer, "200 OK", await asyncio.to_thread(status))
     if path.startswith("/api/thumb/"):
-        fid = os.path.basename(path)
-        p = BROWSER.path(fid)
-        if p and p.lower().endswith(".blend"):
-            png = await asyncio.to_thread(blend_thumbnail, p)
-            if png:
-                return await respond(writer, "200 OK", png, "image/png", "Cache-Control: max-age=600\r\n")
-        t = thumb_for(p) if p else None
-        if t:
-            return await respond(writer, "200 OK", open(t, "rb").read(), "image/png")
+        pic = await asyncio.to_thread(preview, os.path.basename(path))
+        if pic:
+            return await respond(writer, "200 OK", *pic)
         return await respond(writer, "404 Not Found", dict(error="no preview"))
     if path == "/api/open" and method == "POST":
         try:
@@ -353,7 +412,7 @@ async def handle(reader, writer):
     # the page itself
     rel = "index.html" if path in ("/", "") else path.lstrip("/")
     fp = os.path.normpath(os.path.join(CLIENT, rel))
-    if not fp.startswith(os.path.normpath(CLIENT)) or not os.path.isfile(fp):
+    if not fp.startswith(os.path.normpath(CLIENT) + os.sep) or not os.path.isfile(fp):
         fp = os.path.join(CLIENT, "index.html")
     if not os.path.isfile(fp):
         return await respond(writer, "500 Internal Server Error", "client not built: npm run build in client/", "text/plain")
@@ -371,7 +430,13 @@ async def main():
             BROWSER.scan_async(lambda: None)
 
     threading.Thread(target=rescan, daemon=True).start()
-    srv = await asyncio.start_server(handle, HOST, PORT)
+    while True:
+        try:
+            srv = await asyncio.start_server(handle, HOST, PORT)
+            break
+        except OSError as e:  # right after sign-in Tailscale may not have its address yet
+            log("can't listen yet, trying again in 5 s:", e)
+            await asyncio.sleep(5)
     log(f"project hub on http://{HOST}:{PORT}/ (allowing {', '.join(map(str, ALLOW))})")
     await srv.serve_forever()
 
