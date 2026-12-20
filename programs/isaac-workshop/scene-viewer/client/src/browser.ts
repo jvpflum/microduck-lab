@@ -82,7 +82,7 @@ export class SceneBrowser {
     b.className = 'b-card' + (this.current === 'file-' + it.id ? ' current' : '');
     b.title = `${it.root} / ${it.rel}`;
     const thumb = it.thumb
-      ? `<img class="b-thumb" loading="lazy" alt="" src="http://${this.ctlBase}/thumb/${encodeURIComponent(it.id)}">`
+      ? `<img class="b-thumb" loading="lazy" alt="" src="${this.ctlBase}/thumb/${encodeURIComponent(it.id)}">`
       : `<div class="b-thumb" style="background:${tint(it.id)}">.${esc(it.ext.toUpperCase())}</div>`;
     const folder = it.rel.includes('/') ? it.rel.slice(0, it.rel.lastIndexOf('/')) : '';
     b.innerHTML = `${thumb}<div class="b-meta"><b>${esc(it.title)}</b>

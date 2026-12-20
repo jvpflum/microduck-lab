@@ -39,6 +39,35 @@ built for smooth, low-latency exploration rather than for editing:
 - **Honest HUD.** Stream fps (from `requestVideoFrameCallback`), render fps, control round trip, video bitrate (from
   WebRTC stats; hover for codec, jitter buffer and decode time), GPU memory, and which renderer is on screen.
 
+## Project hub: open the page, pick a project, close it to free the GPU
+
+`rig/hub.py` is a small, always-on service on the rig that uses no GPU. Its page lists the projects it finds across
+the network: Omniverse USD scenes and Blender files under `browse_roots` and the hub's own `roots` (network shares
+such as the NAS work too), grouped by folder, newest first, with previews (Kit's `.thumbs`, or the preview Blender
+stores inside a `.blend`). The GPU chip shows what else is using the card before you start.
+
+Click a project and the hub starts the RTX viewer with it (about 20 to 60 seconds; a `.blend` is first converted to
+USD with headless Blender and cached until the file changes). The page turns into the viewer. *⌂ Projects* opens
+another project in the same viewer. Close the tab, or press *⏻ Done*, and the viewer exits and frees the GPU; the
+hub stays up for next time. The hub's own address is the app store tile.
+
+Setup on the rig: fill in `hub` in `scenes.json` (its Tailscale address, `allow`, extra `roots`), build the client
+into `hub.client`, then `mdview.ps1 hub-install` (starts at sign-in; `hub-restart`, `hub-stop`, `hub-status`). Allow
+inbound TCP on the hub port from the Mac's address only. The hub answers only the networks in `allow`, sends the page
+ids rather than paths, and keeps the viewer's own control channel on loopback, reached through the hub.
+
+A root holds one project per subfolder; give it `"one": true` when the whole folder is a single project, and
+`"open": "sub\\file.blend"` to choose what its card opens. Every other file is still one search away. `"cover": "picture.png"` sets its
+picture. Without one, the card gets a picture of the opening shot the first time someone opens it. Requests from
+other web pages are refused, and scripts stored inside a `.blend` are never run.
+
+A scene on a network share is copied to the rig with its textures first (`mdview\cache\net`, at most 15 GB), because the
+renderer can't build its texture cache from a share.
+
+What carries over from Blender: shapes, image textures, lamps, cameras (it starts on the scene's active one) and
+exposure. Procedural materials become one flat colour, roughness and glow each, because USD can't carry the nodes. Fog
+boxes and anything hidden from renders are left out. Links to other `.blend` files keep their own materials as they are.
+
 ## Open any scene on the rig
 
 *▦ Browse* (or `/`) lists every USD file under the rig's scene folders (`browse_roots` in `scenes.json`), newest
@@ -102,6 +131,9 @@ On the rig, once:
 | `rig/viewer_app.py` | Isaac Sim app: livestream, scene loading with progress, camera, renderer switching, stills |
 | `rig/camera.py` | Fly / orbit / glide camera, pure Python and unit tested (`tests/`) |
 | `rig/live_water.mdl` | Glossy stand-in for refracting sea water in real-time mode |
+| `rig/hub.py` | Always-on project hub: lists projects, converts Blender files, starts and stops the viewer |
+| `rig/blend_export.py` | Runs inside Blender: writes the open `.blend` as USD the viewer can draw |
+| `rig/nearby.py` | Copies a scene and what it uses off a network share before it is opened |
 | `rig/ctlserver.py` | Standard-library WebSocket + read-only HTTP for stills, on its own thread |
 | `rig/mdview.ps1` | Start / stop / status on Windows |
 | `client/` | Vite + TypeScript client, no framework |
