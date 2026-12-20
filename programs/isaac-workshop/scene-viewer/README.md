@@ -96,3 +96,18 @@ On the rig, once:
 - Christmas is a frozen moment; the sleigh run itself still comes from `shots.py`. Scenes with authored time samples
   get a play bar when their entry in `scenes.json` says `"timeline": true`.
 - The viewer shares the GPU. It uses roughly 12 GB at 1080p; a long render beside it slows down.
+
+## Status (December 20)
+
+Verified on the rig, in Chrome on the rig itself: both scenes at a steady 60 fps in 1080p and 1440p, the path-traced
+refine when the camera stops (8–13 fps while it refines), scene switching, shot glides, stills, and sub-second
+reloads, at about 12 GB of GPU memory.
+
+Not yet verified:
+
+- **Video on the Mac.** The page connects and the control channel works over the SSH tunnel, but the video waited
+  on the firewall: Windows had added inbound *Block* rules for `python.exe`. They are being changed to Allow, for the
+  Mac's address and the two video ports only.
+- **Beach water while moving.** The real-time renderer draws the beach water darker and hides the thin shoreline
+  water (`live_swap`); both come back when the camera stops.
+- Orbit, tour, *Save view* and gamepad have not been exercised on the rig yet.
