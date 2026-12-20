@@ -100,17 +100,13 @@ On the rig, once:
   get a play bar when their entry in `scenes.json` says `"timeline": true`.
 - The viewer shares the GPU. It uses roughly 12 GB at 1080p; a long render beside it slows down.
 
-## Status (December 20)
+## Status (December 19, evening)
 
-Verified on the rig, in Chrome on the rig itself: both scenes at a steady 60 fps in 1080p and 1440p, the path-traced
-refine when the camera stops (8–13 fps while it refines), scene switching, shot glides, stills, and sub-second
-reloads, at about 12 GB of GPU memory.
+Verified in Chrome on the Mac, over Tailscale: both scenes at 60 fps in 1440p with no lost packets, the path-traced refine
+when the camera stops (about 10 to 17 s to finish, 7 to 13 fps while it refines), scene switching, shot glides, tour, orbit,
+*Save view*, stills, and sub-second reloads, at about 12 GB of GPU memory.
 
-Not yet verified:
-
-- **Video on the Mac.** The page connects and the control channel works over the SSH tunnel, but the video waited
-  on the firewall: Windows had added inbound *Block* rules for `python.exe`. They are being changed to Allow, for the
-  Mac's address and the two video ports only.
-- **Beach water while moving.** The real-time renderer draws the beach water darker and hides the thin shoreline
-  water (`live_swap`); both come back when the camera stops.
-- Orbit, tour, *Save view* and gamepad have not been exercised on the rig yet.
+- 4K was only tried on the rig itself, where the video lagged by up to 0.2 s.
+- The live water is a match by eye: shallow water shows less of the sand below it than the path-traced picture.
+- Orbit has no collision check, so a wide swing can pass through scenery.
+- The gamepad has not been tried yet.
