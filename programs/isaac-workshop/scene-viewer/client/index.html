@@ -18,6 +18,7 @@
     <header class="bar top">
       <div class="brand"><span class="dot"></span>Microduck Viewer</div>
       <nav id="scenes" class="chips" aria-label="Scenes"></nav>
+      <button id="btn-browse" class="pill browse-btn" title="Open any scene on the rig (/)">▦ Browse</button>
       <div class="spacer"></div>
       <div id="hud" class="hud" aria-live="off">
         <span class="metric"><b id="m-stream">–</b><i>stream fps</i></span>
@@ -28,6 +29,7 @@
         <span id="m-mode" class="badge">connecting</span>
       </div>
       <button id="btn-panel" class="icon" title="Render settings (R)" aria-label="Render settings">⚙</button>
+      <button id="btn-done" class="icon" title="Done: close the scene on the rig and free its GPU" aria-label="Done">⏻</button>
     </header>
 
     <aside id="panel" class="panel" hidden>
@@ -82,6 +84,20 @@
     <div id="loading-sub" class="sub"></div>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <div id="browser" class="browser" hidden>
+    <div class="browser-card" role="dialog" aria-label="Scenes on the rig">
+      <header>
+        <input id="b-search" type="search" placeholder="Search scenes on the rig…" autocomplete="off" spellcheck="false" />
+        <label class="b-toggle"><input type="checkbox" id="b-assets" /> Props &amp; parts</label>
+        <button id="b-rescan" class="icon" title="Rescan the rig's folders" aria-label="Rescan">↻</button>
+        <button id="b-close" class="icon" title="Close (Esc)" aria-label="Close">✕</button>
+      </header>
+      <nav id="b-roots" class="b-roots" aria-label="Folders"></nav>
+      <div id="b-list" class="b-grid"></div>
+      <footer id="b-status" class="b-status"></footer>
+    </div>
+  </div>
 
   <script type="module" src="./src/main.ts"></script>
 </body>

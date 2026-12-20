@@ -17,9 +17,10 @@ _GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 class ControlServer(threading.Thread):
-    def __init__(self, port, shots_dir, host="0.0.0.0"):
+    def __init__(self, port, shots_dir, host="0.0.0.0", files=None):
         super().__init__(daemon=True, name="viewer-ctl")
         self.port, self.host, self.shots_dir = port, host, shots_dir
+        self.files = files or {}  # extra read-only routes: {"/thumb/": lambda name: path or None}
         self.inbox = queue.Queue()
         self._clients = {}
         self._loop = None
@@ -93,6 +94,19 @@ class ControlServer(threading.Thread):
                     body = f.read()
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
                 code = "200 OK"
+        elif method == "GET":
+            for prefix, lookup in self.files.items():
+                if path.startswith(prefix):
+                    try:
+                        fp = lookup(os.path.basename(path[len(prefix):]))
+                    except Exception:
+                        fp = None
+                    if fp and os.path.isfile(fp):
+                        with open(fp, "rb") as f:
+                            body = f.read()
+                        ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+                        code = "200 OK"
+                    break
         writer.write(
             (
                 f"HTTP/1.1 {code}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"

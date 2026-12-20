@@ -1,6 +1,7 @@
 // Microduck Viewer client: video from the rig, camera intents back to it, and the glass UI around both.
 import { Control, Msg } from './ctl';
 import { VideoStream, netStats } from './stream';
+import { SceneBrowser } from './browser';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
@@ -52,6 +53,7 @@ const video = new VideoStream(HOST, {
     if (rigUp && current) hideLoading();
   },
   onLost: (why) => {
+    if (stopped) return;
     streamUp = false;
     document.body.classList.remove('live');
     showLoading('Video stream lost', null, why + ' · retrying');
@@ -69,10 +71,20 @@ window.addEventListener('resize', () => {
 
 // ---------------------------------------------------------------- rig messages
 ctl.on('_open', () => { rigUp = true; });
-ctl.on('_close', () => { rigUp = false; showLoading('Lost the rig', null, 'reconnecting…'); });
+ctl.on('_close', () => { rigUp = false; if (!stopped) showLoading('Lost the rig', null, 'reconnecting…'); });
+const browser = new SceneBrowser(ctl, CTL, (name) => showLoading(`Opening ${name}`, null, 'on the rig'));
+ctl.on('toast', (m: Msg) => toast(esc(String(m.msg)), !!m.bad, 6000));
+let stopped = false;
+ctl.on('stopped', () => {
+  stopped = true;
+  showLoading('Viewer closed on the rig', 0, 'Its GPU memory is free again. Run mdview to open it next time.');
+  $('loading').classList.remove('indef');
+});
+$('btn-done').onclick = () => ctl.send({ t: 'quit' });
 ctl.on('hello', (m: Msg) => {
   if (!asked) { asked = true; video.connect(pref.res); }
   scenes = m.scenes; current = m.scene || ''; bookmarks = m.bookmarks || []; render = m.render; cam = m.cam;
+  browser.current = current;
   drawScenes(); drawRail(); syncPanel(); drawTimeline(m.timeline);
   if (current && streamUp) hideLoading();
   else if (current) showLoading('Starting the video stream…', null, HOST);
@@ -113,7 +125,7 @@ function drawScenes() {
   const nav = $('scenes');
   nav.replaceChildren(...scenes.map((s) => {
     const b = document.createElement('button');
-    b.className = s.id === current ? 'on' : '';
+    b.className = (s.id === current ? 'on ' : '') + ((s as any).browsed ? 'browsed' : '');
     b.innerHTML = `${esc(s.name)}<small>${esc(s.blurb || '')}</small>`;
     b.onclick = () => s.id !== current && ctl.send({ t: 'scene', id: s.id });
     return b;
@@ -227,7 +239,9 @@ cap.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
 window.addEventListener('keydown', (e) => {
+  if (browser.isOpen) { if (e.key === 'Escape') browser.close(); return; }
   if ((e.target as HTMLElement).closest?.('input, select')) return;
+  if (e.key === '/' || (e.code === 'KeyK' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); browser.open(); return; }
   if (MOVE.has(e.code)) { keys.add(e.code); e.preventDefault(); stopTour(); return; }
   if (e.repeat) return;
   const n = Number(e.key);
