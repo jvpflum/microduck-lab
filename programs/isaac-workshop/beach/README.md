@@ -115,6 +115,26 @@ of drawn points (`bubbles=`, `mist=`) under about 8 million in all: with 11 mill
 
 On an RTX 5090 the simulation takes about 18 minutes, building the sea about 5, and each 4K still at 1024 samples takes 84 to 118 seconds.
 
+## What the review rounds changed
+
+The stills went through three rounds. Each fix below came from looking at a 4K frame up close.
+
+| Round | What looked wrong | What fixed it |
+|---|---|---|
+| 1 to 2 | The breaker was one straight wall, and the 8 m strip repeated the same peaks | A 24 m strip with three peaks that peel, and open sea out to the horizon |
+| 1 to 2 | The wave face looked oily and marbled | Fine chop and ripples at true scale, stretched along the direction of travel |
+| 1 to 2 | Foam read as white beads or a flat lace sheet | Foam carried along by the flow, thick white water where the wave broke, finer spray |
+| 1 to 2 | Hats, glasses and the lei floated off the ducks, and swim rings went through their legs | `wear.py` measures each shell with rays and seats every item on it |
+| 1 to 2 | The chair duck hung in front of the sling with its feet through the rail | The sling sags under the duck, its legs go over the rail and its heels rest on the sand |
+| 1 to 2 | The sand was too orange, with a grid of oval footprints | Paler sand, wind ripples, dunes, webbed prints along paths, and a tide line |
+| 2 to 3 | Reflections in the run-up were smeared into vertical streaks | Foam bubbles had floated just above a perfect mirror, and the sand under the water reflected a second time. Both were removed |
+| 2 to 3 | Wet sand was either a mirror or a glare patch | Roughness rises as the sand dries away from the water, with puddles and trickles |
+| 2 to 3 | The castle stood on dry sand | A moat of sea water that reflects it, with a damp, slumped base |
+
+Still rough after round 3: a small white sun patch on the sand to the right of the castle, a plain puddle at the
+front of `swash`, and a thin top flag in `moat`. Only `moat`, `castle`, `swash`, `wide` and `land` were rendered
+again in round 3.
+
 ## Credits
 
 White water follows Ihmsen et al., *Unified spray, foam and air bubbles for particle-based fluids* (2012).
