@@ -68,13 +68,14 @@ import omni.kit.app  # noqa: E402
 import omni.ui as ui  # noqa: E402
 import omni.usd  # noqa: E402
 import numpy as np  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt  # noqa: E402
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt  # noqa: E402
 
 from browse import Browser, frame_bounds, thumb_for  # noqa: E402
 from camera import CameraRig  # noqa: E402
 from ctlserver import ControlServer  # noqa: E402
 
 S = carb.settings.get_settings()
+BASE = {k: S.get(k) for v in SCENES.values() for k in v.get("settings", {})}  # one scene's look must not leak into the next
 
 
 def enable(ext):
@@ -138,7 +139,7 @@ def fit_view():
 
 # Scene browser: every USD under these folders can be opened from the client. Default: the configured scenes' folders.
 BROWSER = Browser(CFG.get("browse_roots") or sorted({os.path.dirname(os.path.expandvars(v["usd"])) for v in SCENES.values()}),
-                  max_depth=int(CFG.get("browse_depth", 5)))
+                  max_depth=int(CFG.get("browse_depth", 5)), skip=CFG.get("browse_skip", ()))
 
 
 def _thumb(fid):
@@ -394,7 +395,7 @@ def open_file(fid):
         if not v.get("browsed") and os.path.normcase(os.path.abspath(os.path.expandvars(v["usd"]))) == os.path.normcase(e["path"]):
             return open_scene(k)
     sid = "file-" + fid
-    SCENES[sid] = dict(name=e["name"].replace("_", " "), blurb=f'{e["root"]} / {e["rel"]}', usd=e["path"], browsed=True)
+    SCENES[sid] = dict(name=e["title"], blurb=f'{e["root"]} / {e["rel"]}', usd=e["path"], browsed=True)
     open_scene(sid)
 
 
@@ -410,6 +411,9 @@ def open_scene(sid):
     print(f"[viewer] opening {sid}: {path}", flush=True)
     st.update(loading=sid, loading_since=time.time(), cam=None, cam_op=None, swaps=[])
     ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Opening " + SCENES[sid].get("name", sid)))
+    for k, v in BASE.items():
+        if v is not None:
+            S.set(k, v)
     import asyncio
 
     st["prev_scene"] = st["scene"] if st["scene"] != sid else st.get("prev_scene")
@@ -437,11 +441,21 @@ def finish_open():
     speed = sc.get("speed")
     if home is None or sc.get("browsed"):  # no shots: frame the whole scene, and size speed and clipping to it
         fb = auto_frame(stage)
+        if sc.get("browsed"):  # the file's own cameras know where to look, above all indoors
+            st["bookmarks"] = file_cameras(stage, fb["speed"] * 6) + st["bookmarks"]
+            home = st["bookmarks"][0] if st["bookmarks"] else None
+            if home:  # shots from inside: move at about walking pace, more only where the place is really large
+                walk = 1.5 / (UsdGeom.GetStageMetersPerUnit(stage) or 1.0)
+                speed = speed or min(fb["speed"], max(walk, fb["speed"] * 6 / 25))
+            if not has_lights(stage):
+                add_lights(stage)
+                ctl.broadcast(dict(t="toast", msg="This file has no lights, so the viewer added its own"))
         home = home or fb
         speed = speed or fb["speed"]
         st["cam"].GetClippingRangeAttr().Set(Gf.Vec2f(fb["near"], fb["far"]))
         if not any(b.get("name") == "whole scene" for b in st["bookmarks"]):
-            st["bookmarks"].insert(0, dict(name="whole scene", eye=fb["eye"], tgt=fb["tgt"], f=35, fstop=0))
+            whole = dict(name="whole scene", eye=fb["eye"], tgt=fb["tgt"], f=35, fstop=0)
+            st["bookmarks"].insert(min(len(st["bookmarks"]), 8), whole)  # within reach of the 1-9 keys
     for rule in sc.get("thin", []):
         thin_instances(stage, rule, home["tgt"])
     rig.__init__(home["eye"], home["tgt"], home.get("f", 35), speed or 1.0)
@@ -456,18 +470,65 @@ def finish_open():
     apply_render()
     push_camera()
     print(f"[viewer] scene {sid} ready in {time.time() - st['loading_since']:.0f}s", flush=True)
-    hello()
+    # The next frame can take minutes while new materials compile. Keep the page's loading screen up until it is drawn.
+    st["warming"] = 3
+    ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Preparing materials. The first time can take a couple of minutes"))
+
+
+def file_cameras(stage, radius):
+    """The file's own cameras as shots, the one it was saved looking through first."""
+    bound = (stage.GetRootLayer().customLayerData.get("cameraSettings") or {}).get("boundCamera")
+    out = []
+    for prim in stage.Traverse():
+        path = prim.GetPath().pathString
+        if not prim.IsA(UsdGeom.Camera) or path.startswith(("/Viewer", "/OmniverseKit_")):
+            continue
+        c = UsdGeom.Camera(prim).GetCamera(Usd.TimeCode.EarliestTime())
+        eye, fwd = c.frustum.position, c.frustum.ComputeViewDirection()
+        d = c.focusDistance if 0.02 * radius < c.focusDistance < 2 * radius else 0.5 * radius
+        out.append((path != bound, dict(
+            name=prim.GetName().replace("_", " "), eye=from_stage(list(eye)), tgt=from_stage(list(eye + fwd * d)),
+            f=round(c.focalLength * 36.0 / max(1e-6, c.horizontalAperture), 1), fstop=0)))
+    return [b for _, b in sorted(out, key=lambda x: x[0])][:12]
+
+
+def has_lights(stage):
+    return any(p.HasAPI(UsdLux.LightAPI) for p in stage.Traverse(Usd.TraverseInstanceProxies()))
+
+
+def add_lights(stage):
+    """Soft sky plus a sun, in the session layer like the camera, so the file itself is never changed."""
+    UsdLux.DomeLight.Define(stage, "/Viewer/Sky").CreateIntensityAttr(700.0)
+    sun = UsdLux.DistantLight.Define(stage, "/Viewer/Sun")
+    sun.CreateIntensityAttr(1800.0)
+    sun.CreateAngleAttr(2.0)
+    x = UsdGeom.Xformable(sun)
+    if st["up_y"]:
+        x.AddRotateXYZOp().Set(Gf.Vec3f(-50, -35, 0))
+    else:
+        x.AddRotateXYZOp().Set(Gf.Vec3f(40, 0, -35))
 
 
 def auto_frame(stage):
     """Bounds of everything visible, ignoring huge ground planes and domes that would push the camera miles out."""
-    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render], True)
+    purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True)
+    lenient = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True, True)  # doesn't read visibility
+
+    def bound(prim):
+        for c in (cache, lenient):  # one malformed visibility attribute anywhere below makes the first one raise
+            try:
+                return c.ComputeWorldBound(prim).ComputeAlignedRange()
+            except Exception as e:
+                print(f"[viewer] bounds of {prim.GetPath()}: {str(e).strip()[:160]}", flush=True)
+        return Gf.Range3d()
+
     root = stage.GetDefaultPrim() or stage.GetPseudoRoot()
     boxes = []
     for child in root.GetChildren() or [root]:
         if child.GetPath().pathString.startswith("/Viewer"):
             continue
-        r = cache.ComputeWorldBound(child).ComputeAlignedRange()
+        r = bound(child)
         if not r.IsEmpty():
             boxes.append((r, child))
     sizes = sorted((r.GetSize().GetLength() for r, _ in boxes))
@@ -619,6 +680,8 @@ def main():
             ctl.broadcast(dict(t="toast", msg=f"Couldn't open {SCENES[bad].get('name', bad)}: {err}", bad=True))
             st["loading"] = None
             back = st.get("prev_scene") or next(k for k, v in SCENES.items() if not v.get("browsed"))
+            if back == bad:
+                raise RuntimeError(f"{bad} does not open and there is nothing to go back to")
             st["scene"] = None
             open_scene(back)
         elif st["loading"]:
@@ -626,7 +689,14 @@ def main():
             stage = ctx.get_stage()
             if stage and stage.GetRootLayer() and total == 0 and time.time() - st["loading_since"] > 1.0 \
                     and ctx.get_stage_state() == omni.usd.StageState.OPENED:
-                finish_open()
+                sid = st["loading"]
+                try:
+                    finish_open()
+                except Exception as e:  # an odd file must not take the viewer down: go back to the last good scene
+                    import traceback
+
+                    traceback.print_exc()
+                    st.update(loading=sid, cam=None, load_error=(str(e).strip() or repr(e)).splitlines()[0][:200])
             elif frames % 15 == 0:
                 ctl.broadcast(dict(t="loading", scene=st["loading"], p=(done / total if total else 0.0), msg=msg))
         elif st["cam"] is not None:
@@ -640,6 +710,11 @@ def main():
         fit_view()
         app.update()
         frames += 1
+        if st.get("warming"):
+            st["warming"] -= 1
+            if not st["warming"]:
+                print(f"[viewer] first picture of {st['scene']} after {time.time() - st['loading_since']:.0f}s", flush=True)
+                hello()
         st["hero_n"] = st["hero_n"] + 1 if st["rendermode"] == HERO and st["still"] > 0 else 0
         if now - fps_t >= 0.5:
             fps, fps_t = frames / (now - fps_t), now

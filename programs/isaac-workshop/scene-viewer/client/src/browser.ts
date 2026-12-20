@@ -1,7 +1,7 @@
 // Scene browser: every USD file the rig found under its scene folders, searchable, opened with one click.
 import type { Control, Msg } from './ctl';
 
-type Item = { id: string; root: string; rel: string; name: string; ext: string; size: number; mtime: number; kind: string; thumb: boolean };
+type Item = { id: string; root: string; rel: string; name: string; title: string; ext: string; size: number; mtime: number; kind: string; thumb: boolean };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -60,13 +60,16 @@ export class SceneBrowser {
     setTimeout(() => s.focus(), 30);
   }
 
-  close() { $('browser').hidden = true; }
+  close() {
+    (document.activeElement as HTMLElement | null)?.blur(); // a hidden search box would keep swallowing the flying keys
+    $('browser').hidden = true;
+  }
 
   private pick(it: Item) {
     const recent = [it.id, ...this.recent().filter((x) => x !== it.id)].slice(0, 6);
     localStorage.setItem(RECENT, JSON.stringify(recent));
     this.ctl.send({ t: 'open', id: it.id });
-    this.onOpen(it.name);
+    this.onOpen(it.title);
     this.close();
   }
 
@@ -82,7 +85,7 @@ export class SceneBrowser {
       ? `<img class="b-thumb" loading="lazy" alt="" src="http://${this.ctlBase}/thumb/${encodeURIComponent(it.id)}">`
       : `<div class="b-thumb" style="background:${tint(it.id)}">.${esc(it.ext.toUpperCase())}</div>`;
     const folder = it.rel.includes('/') ? it.rel.slice(0, it.rel.lastIndexOf('/')) : '';
-    b.innerHTML = `${thumb}<div class="b-meta"><b>${esc(it.name.replace(/[_-]+/g, ' '))}</b>
+    b.innerHTML = `${thumb}<div class="b-meta"><b>${esc(it.title)}</b>
       <span>${it.kind === 'asset' ? '<i class="tag">part</i>' : ''}${esc(it.root)}${folder ? ' / ' + esc(folder) : ''}</span>
       <span>${mb(it.size)} · ${ago(it.mtime)}</span></div>`;
     b.onclick = () => this.pick(it);

@@ -13,19 +13,29 @@ SKIP_DIRS = {
     ".git", ".thumbs", "__pycache__", "node_modules", "textures", "texture", "materials", "mdl", "cache", ".cache",
     "out", "shots", "frames", "render", "renders", "venv", ".venv", "site-packages", "extscache", "kit",
 }
-SCENE_WORDS = ("scene", "stage", "world", "level", "set", "env", "layout", "twin", "room", "house")
+SCENE_WORDS = ("scene", "stage", "world", "level", "env", "twin", "room", "house", "workshop")
+GENERIC = {"scene", "stage", "world", "workshop", "house", "room", "look", "set", "water", "main", "fit"}
+PART_DIRS = {"props", "prop", "assets", "parts", "layers", "sublayers", "payloads"}  # building blocks, whatever their size or name
 
 
 def file_id(path):
     return hashlib.sha1(os.path.normcase(os.path.abspath(path)).encode()).hexdigest()[:12]
 
 
-def kind_of(name, size, depth):
+def kind_of(name, size, depth, folders=()):
     """'scene' for things worth flying through, 'asset' for props and parts. A guess; the client can show both."""
+    if any(f.lower() in PART_DIRS for f in folders):
+        return "asset"
     low = name.lower()
     if any(w in low for w in SCENE_WORDS) or size > 8 * 2**20 or depth == 0 and size > 512 * 2**10:
         return "scene"
     return "asset"
+
+
+def title_of(stem, root):
+    """'scene' says nothing in a list of scenes: such names get their folder's name in front."""
+    t = stem.replace("_", " ").strip()
+    return f"{root} \u00b7 {t}" if t.lower() in GENERIC or t.lower().split()[0] in ("scene", "set") else t
 
 
 def thumb_for(path):
@@ -39,13 +49,14 @@ def thumb_for(path):
 
 
 class Browser:
-    def __init__(self, roots, max_depth=5, max_files=4000):
+    def __init__(self, roots, max_depth=5, max_files=4000, skip=()):
         # roots: [{"path": ..., "name": ...}] or plain paths
         self.roots = [r if isinstance(r, dict) else {"path": r} for r in roots]
         for r in self.roots:
             r["path"] = os.path.abspath(os.path.expandvars(os.path.expanduser(r["path"])))
             r.setdefault("name", os.path.basename(r["path"].rstrip("\\/")) or r["path"])
         self.max_depth, self.max_files = max_depth, max_files
+        self.skip = SKIP_DIRS | {s.lower() for s in skip}  # folder names to leave out, e.g. big asset libraries
         self.items, self.by_id = [], {}
         self.scanned_at = 0.0
         self.scanning = False
@@ -59,7 +70,7 @@ class Browser:
                 continue
             for d, dirs, files in os.walk(base):
                 depth = os.path.relpath(d, base).count(os.sep) + (0 if d == base else 1)
-                dirs[:] = sorted(x for x in dirs if x.lower() not in SKIP_DIRS and not x.startswith("."))
+                dirs[:] = sorted(x for x in dirs if x.lower() not in self.skip and not x.startswith("."))
                 if depth >= self.max_depth:
                     dirs[:] = []
                 for f in sorted(files):
@@ -73,8 +84,8 @@ class Browser:
                     rel = os.path.relpath(p, base)
                     items.append(dict(
                         id=file_id(p), path=p, root=r["name"], rel=rel.replace("\\", "/"),
-                        name=os.path.splitext(f)[0], ext=os.path.splitext(f)[1][1:].lower(), size=s.st_size,
-                        mtime=int(s.st_mtime), kind=kind_of(f, s.st_size, depth), thumb=thumb_for(p) is not None,
+                        name=os.path.splitext(f)[0], title=title_of(os.path.splitext(f)[0], r["name"]), ext=os.path.splitext(f)[1][1:].lower(), size=s.st_size,
+                        mtime=int(s.st_mtime), kind=kind_of(f, s.st_size, depth, rel.split(os.sep)[:-1]), thumb=thumb_for(p) is not None,
                     ))
                     if len(items) >= self.max_files:
                         break

@@ -22,6 +22,9 @@
     }
   ],
   "browse_depth": 5,
+  "browse_skip": [
+    "nv-assets"
+  ],
   "scenes": {
     "xmas": {
       "name": "Christmas sleigh run",
