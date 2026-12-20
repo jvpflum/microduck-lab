@@ -7,6 +7,24 @@
   "hero_spp": 256,
   "dlss": 0,
   "shots_dir": "%USERPROFILE%\\mdview\\shots",
+  "browse_roots": [
+    {
+      "path": "%USERPROFILE%\\mdxmas",
+      "name": "Christmas"
+    },
+    {
+      "path": "%USERPROFILE%\\mdbeach",
+      "name": "Beach"
+    },
+    {
+      "path": "%USERPROFILE%\\scenes",
+      "name": "Other scenes"
+    }
+  ],
+  "browse_depth": 5,
+  "browse_skip": [
+    "nv-assets"
+  ],
   "scenes": {
     "xmas": {
       "name": "Christmas sleigh run",

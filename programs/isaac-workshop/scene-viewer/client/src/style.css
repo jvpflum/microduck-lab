@@ -43,10 +43,11 @@ body.locked #ui .bar, body.locked #panel { opacity: .35; }
 .brand { padding: 9px 14px; font-weight: 650; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
 .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 body.live .brand .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-.chips { display: flex; gap: 8px; }
-.chips button { padding: 8px 14px; cursor: pointer; text-align: left; }
-.chips button small { display: block; color: var(--muted); font-size: 11px; }
+.chips { display: flex; gap: 8px; min-width: 0; }
+.chips button { padding: 8px 14px; cursor: pointer; text-align: left; white-space: nowrap; min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.chips button small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
 .chips button.on { background: var(--glass-hi); border-color: rgba(124,196,255,.55); }
+.brand, .hud, .badge, .browse-btn { white-space: nowrap; flex: none; }
 .hud { display: flex; align-items: center; gap: 14px; padding: 7px 12px; font-variant-numeric: tabular-nums; }
 .metric { display: flex; align-items: baseline; gap: 4px; }
 .metric b { font-weight: 650; min-width: 2ch; text-align: right; }
@@ -97,3 +98,30 @@ body.live .brand .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
 .toast a { color: var(--accent); }
 .toast.bad { border-color: rgba(255,138,138,.5); }
 @keyframes pop { from { transform: translateY(-6px); opacity: 0; } }
+
+/* scene browser */
+.browse-btn { margin-left: 2px; }
+.chips button.browsed { border-style: dashed; }
+.browser { position: fixed; inset: 0; z-index: 7; display: grid; place-items: center; background: rgba(4,5,8,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .18s ease; }
+.browser[hidden] { display: none; }
+@keyframes fade { from { opacity: 0; } }
+.browser-card { width: min(1100px, 92vw); height: min(760px, 86vh); display: flex; flex-direction: column; background: rgba(16,18,26,.86); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.5); overflow: hidden; animation: pop .22s ease; }
+.browser-card header { display: flex; gap: 10px; align-items: center; padding: 14px 14px 8px; }
+#b-search { flex: 1; font-size: 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.3); outline: none; }
+#b-search:focus { border-color: rgba(124,196,255,.55); }
+.b-toggle { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.b-roots { display: flex; gap: 6px; padding: 0 14px 10px; flex-wrap: wrap; }
+.b-roots button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.b-roots button.on { color: var(--text); background: var(--glass-hi); border-color: rgba(124,196,255,.45); }
+.b-grid { flex: 1; overflow: auto; padding: 4px 14px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-content: start; grid-auto-rows: max-content; }
+.b-card { display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,.03); border-radius: 14px; padding: 0; cursor: pointer; overflow: hidden; transition: transform .12s ease, border-color .12s; }
+.b-card:hover, .b-card:focus-visible { transform: translateY(-2px); border-color: rgba(124,196,255,.6); outline: none; }
+.b-card.current { border-color: rgba(255,210,122,.7); }
+.b-thumb { flex: none; aspect-ratio: 16 / 9; width: 100%; object-fit: cover; display: grid; place-items: center; font: 600 13px ui-monospace, monospace; color: rgba(255,255,255,.55); letter-spacing: 1px; }
+.b-meta { padding: 9px 11px 10px; display: flex; flex-direction: column; gap: 3px; }
+.b-meta b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-meta span { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-meta .tag { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: rgba(124,196,255,.14); color: var(--accent); margin-right: 5px; }
+.b-section { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin-top: 6px; }
+.b-status { padding: 8px 16px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.b-empty { grid-column: 1 / -1; color: var(--muted); padding: 40px; text-align: center; }

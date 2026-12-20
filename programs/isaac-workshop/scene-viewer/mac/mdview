@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # One command on the Mac: start the viewer on the render rig, open it in the browser, and give the GPU back on exit.
 #   mdview [scene] [--keep]       e.g. `mdview beach`
+# The viewer exits on the rig about 45 s after the last browser tab closes (so a reload doesn't restart it), freeing
+# its GPU memory; this script then tidies up and exits too.
 # Settings live in ~/.mdview (not committed):
 #   RIG_SSH=rig                     # ssh host or alias for the rig (key login)
 #   RIG_HOST=100.x.y.z              # address the Mac reaches the rig on (Tailscale or LAN)
@@ -59,5 +61,11 @@ fi
 URL="http://localhost:$PORT/?host=$RIG_HOST&ctl=127.0.0.1:8212"
 if [ -d "/Applications/Google Chrome.app" ]; then open -a "Google Chrome" "$URL"; else open "$URL"; fi
 echo "• viewer open at $URL"
-echo "  Press Ctrl-C here when you are done to free the rig's GPU (or run with --keep)."
-while :; do sleep 1; done
+echo "  Closing the browser tab frees the rig's GPU within a minute; this window then exits by itself."
+echo "  (Ctrl-C here stops it right away.)"
+gone=0
+while :; do
+  sleep 2
+  if healthy; then gone=0; else gone=$((gone + 1)); fi
+  [ "$gone" -ge 5 ] && { echo "• the viewer has shut down on the rig"; break; }
+done

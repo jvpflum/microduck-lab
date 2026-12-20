@@ -29,8 +29,9 @@ ap.add_argument("--ctl-host", default=os.environ.get("MDVIEW_CTL_HOST", "127.0.0
                      "through an SSH tunnel (mac/mdview does this)")
 ap.add_argument("--width", type=int, default=2560)
 ap.add_argument("--height", type=int, default=1440)
-ap.add_argument("--idle-quit", type=float, default=float(os.environ.get("MDVIEW_IDLE_QUIT", "1800")),
-                help="exit after this many seconds with no viewer connected, to give the GPU back (0 = never)")
+ap.add_argument("--idle-quit", type=float, default=float(os.environ.get("MDVIEW_IDLE_QUIT", "45")),
+                help="exit this many seconds after the last browser tab closes, to give the GPU memory back "
+                     "(long enough for a page reload; 0 = never)")
 args, _ = ap.parse_known_args()
 
 CFG = json.load(open(args.config))
@@ -67,12 +68,14 @@ import omni.kit.app  # noqa: E402
 import omni.ui as ui  # noqa: E402
 import omni.usd  # noqa: E402
 import numpy as np  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt  # noqa: E402
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt  # noqa: E402
 
+from browse import Browser, frame_bounds, thumb_for  # noqa: E402
 from camera import CameraRig  # noqa: E402
 from ctlserver import ControlServer  # noqa: E402
 
 S = carb.settings.get_settings()
+BASE = {k: S.get(k) for v in SCENES.values() for k in v.get("settings", {})}  # one scene's look must not leak into the next
 
 
 def enable(ext):
@@ -134,7 +137,17 @@ def fit_view():
         VIEW.width, VIEW.height = w, h
 
 
-ctl = ControlServer(args.ctl_port, SHOTS_DIR, args.ctl_host)
+# Scene browser: every USD under these folders can be opened from the client. Default: the configured scenes' folders.
+BROWSER = Browser(CFG.get("browse_roots") or sorted({os.path.dirname(os.path.expandvars(v["usd"])) for v in SCENES.values()}),
+                  max_depth=int(CFG.get("browse_depth", 5)), skip=CFG.get("browse_skip", ()))
+
+
+def _thumb(fid):
+    p = BROWSER.path(fid)
+    return thumb_for(p) if p else None
+
+
+ctl = ControlServer(args.ctl_port, SHOTS_DIR, args.ctl_host, files={"/thumb/": _thumb})
 ctl.start()
 ctl.ready.wait(5)
 
@@ -148,7 +161,7 @@ R = dict(  # render state the client can change
     fg=False, dof=False, ev=0.0, hero_spp=int(CFG.get("hero_spp", 256)), bloom=True,
 )
 st = dict(scene=None, loading=None, loading_since=0.0, cam_op=None, cam=None, still=0.0, rendermode=None,
-          swaps=[], hero_n=0, fstop_scale=100.0, last_client=time.time(), bookmarks=[], user_bm={}, timeline=None)
+          swaps=[], hero_n=0, fstop_scale=100.0, up_y=False, last_client=time.time(), bookmarks=[], user_bm={}, timeline=None)
 
 
 def load_user_bookmarks():
@@ -177,8 +190,8 @@ def scene_bookmarks(sid):
         if isinstance(views, dict):  # {"name": {...}} as well as [{"name": ...}]
             views = [dict(v, name=k) for k, v in views.items()]
         for v in views:
-            out.append(dict(name=v["name"], eye=world(v["eye"]), tgt=world(v["tgt"]), f=v.get("f", 35),
-                            fstop=v.get("fstop", 0), focus=world(v.get("focus"))))
+            out.append(dict(name=v["name"], eye=from_stage(world(v["eye"])), tgt=from_stage(world(v["tgt"])),
+                            f=v.get("f", 35), fstop=v.get("fstop", 0), focus=from_stage(world(v.get("focus")))))
     for v in sc.get("bookmarks", []):
         out.append(v)
     for v in st["user_bm"].get(sid, []):
@@ -238,12 +251,22 @@ def make_camera(stage):
     return cam
 
 
+def to_stage(p):
+    """Rig space (Z up) to stage space; a Y-up stage gets (x, y, z) -> (x, z, -y)."""
+    return [p[0], p[2], -p[1]] if st["up_y"] else list(p)
+
+
+def from_stage(p):
+    return [p[0], -p[2], p[1]] if st["up_y"] and isinstance(p, (list, tuple)) else p
+
+
 def push_camera():
     cam = st["cam"]
     if cam is None:
         return
-    eye, tgt = rig.eye_target()
-    m = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*eye), Gf.Vec3d(*tgt), Gf.Vec3d(0, 0, 1)).GetInverse()
+    eye, tgt = (to_stage(p) for p in rig.eye_target())
+    up = (0, 1, 0) if st["up_y"] else (0, 0, 1)
+    m = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*eye), Gf.Vec3d(*tgt), Gf.Vec3d(*up)).GetInverse()
     st["cam_op"].Set(m)
     cam.GetFocalLengthAttr().Set(float(rig.focal))
     if R["dof"] and rig.fstop > 0:
@@ -353,7 +376,27 @@ def make_swaps(stage, cfg):
 
 
 def scene_list():
-    return [dict(id=k, name=v.get("name", k), blurb=v.get("blurb", "")) for k, v in SCENES.items()]
+    return [dict(id=k, name=v.get("name", k), blurb=v.get("blurb", ""), browsed=bool(v.get("browsed")))
+            for k, v in SCENES.items() if not v.get("browsed") or k == st["scene"] or k == st["loading"]]
+
+
+def send_browse(cid=None):
+    ctl.broadcast(dict(t="browse", items=BROWSER.listing(), roots=[r["name"] for r in BROWSER.roots],
+                       scanning=BROWSER.scanning, scanned_at=int(BROWSER.scanned_at)), cid)
+
+
+def open_file(fid):
+    e = BROWSER.entry(fid)
+    if not e:
+        ctl.broadcast(dict(t="toast", msg="That file is no longer in the list; rescanning", bad=True))
+        BROWSER.scan_async(send_browse)
+        return
+    for k, v in SCENES.items():  # a configured scene keeps its shots and settings
+        if not v.get("browsed") and os.path.normcase(os.path.abspath(os.path.expandvars(v["usd"]))) == os.path.normcase(e["path"]):
+            return open_scene(k)
+    sid = "file-" + fid
+    SCENES[sid] = dict(name=e["title"], blurb=f'{e["root"]} / {e["rel"]}', usd=e["path"], browsed=True)
+    open_scene(sid)
 
 
 def hello(cid=None):
@@ -368,23 +411,54 @@ def open_scene(sid):
     print(f"[viewer] opening {sid}: {path}", flush=True)
     st.update(loading=sid, loading_since=time.time(), cam=None, cam_op=None, swaps=[])
     ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Opening " + SCENES[sid].get("name", sid)))
+    for k, v in BASE.items():
+        if v is not None:
+            S.set(k, v)
     import asyncio
 
-    asyncio.ensure_future(ctx.open_stage_async(path))
+    st["prev_scene"] = st["scene"] if st["scene"] != sid else st.get("prev_scene")
+
+    def done(fut):
+        try:
+            ok, err = fut.result()
+        except Exception as e:
+            ok, err = False, repr(e)
+        if not ok:
+            st["load_error"] = err or "could not open the file"
+
+    asyncio.ensure_future(ctx.open_stage_async(path)).add_done_callback(done)
 
 
 def finish_open():
     sid = st["loading"]
     sc = SCENES[sid]
     stage = ctx.get_stage()
-    st.update(scene=sid, loading=None, rendermode=None, swaps=[])
+    st.update(scene=sid, loading=None, rendermode=None, swaps=[], up_y=UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y)
     make_camera(stage)
     st["swaps"] = make_swaps(stage, sc.get("live_swap", {}))
     st["bookmarks"] = scene_bookmarks(sid)
-    home = sc.get("home") or (st["bookmarks"][0] if st["bookmarks"] else dict(eye=[3, -3, 1.5], tgt=[0, 0, .5], f=35))
+    home = sc.get("home") or (st["bookmarks"][0] if st["bookmarks"] else None)
+    speed = sc.get("speed")
+    if home is None or sc.get("browsed"):  # no shots: frame the whole scene, and size speed and clipping to it
+        fb = auto_frame(stage)
+        if sc.get("browsed"):  # the file's own cameras know where to look, above all indoors
+            st["bookmarks"] = file_cameras(stage, fb["speed"] * 6) + st["bookmarks"]
+            home = st["bookmarks"][0] if st["bookmarks"] else None
+            if home:  # shots from inside: move at about walking pace, more only where the place is really large
+                walk = 1.5 / (UsdGeom.GetStageMetersPerUnit(stage) or 1.0)
+                speed = speed or min(fb["speed"], max(walk, fb["speed"] * 6 / 25))
+            if not has_lights(stage):
+                add_lights(stage)
+                ctl.broadcast(dict(t="toast", msg="This file has no lights, so the viewer added its own"))
+        home = home or fb
+        speed = speed or fb["speed"]
+        st["cam"].GetClippingRangeAttr().Set(Gf.Vec2f(fb["near"], fb["far"]))
+        if not any(b.get("name") == "whole scene" for b in st["bookmarks"]):
+            whole = dict(name="whole scene", eye=fb["eye"], tgt=fb["tgt"], f=35, fstop=0)
+            st["bookmarks"].insert(min(len(st["bookmarks"]), 8), whole)  # within reach of the 1-9 keys
     for rule in sc.get("thin", []):
         thin_instances(stage, rule, home["tgt"])
-    rig.__init__(home["eye"], home["tgt"], home.get("f", 35), sc.get("speed", 1.0))
+    rig.__init__(home["eye"], home["tgt"], home.get("f", 35), speed or 1.0)
     rig.fstop = float(home.get("fstop", 0) or 0)
     if isinstance(home.get("focus"), (list, tuple)):
         rig.focus = math.dist(home["eye"], home["focus"])
@@ -396,7 +470,78 @@ def finish_open():
     apply_render()
     push_camera()
     print(f"[viewer] scene {sid} ready in {time.time() - st['loading_since']:.0f}s", flush=True)
-    hello()
+    # The next frame can take minutes while new materials compile. Keep the page's loading screen up until it is drawn.
+    st["warming"] = 3
+    ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Preparing materials. The first time can take a couple of minutes"))
+
+
+def file_cameras(stage, radius):
+    """The file's own cameras as shots, the one it was saved looking through first."""
+    bound = (stage.GetRootLayer().customLayerData.get("cameraSettings") or {}).get("boundCamera")
+    out = []
+    for prim in stage.Traverse():
+        path = prim.GetPath().pathString
+        if not prim.IsA(UsdGeom.Camera) or path.startswith(("/Viewer", "/OmniverseKit_")):
+            continue
+        c = UsdGeom.Camera(prim).GetCamera(Usd.TimeCode.EarliestTime())
+        eye, fwd = c.frustum.position, c.frustum.ComputeViewDirection()
+        d = c.focusDistance if 0.02 * radius < c.focusDistance < 2 * radius else 0.5 * radius
+        out.append((path != bound, dict(
+            name=prim.GetName().replace("_", " "), eye=from_stage(list(eye)), tgt=from_stage(list(eye + fwd * d)),
+            f=round(c.focalLength * 36.0 / max(1e-6, c.horizontalAperture), 1), fstop=0)))
+    return [b for _, b in sorted(out, key=lambda x: x[0])][:12]
+
+
+def has_lights(stage):
+    return any(p.HasAPI(UsdLux.LightAPI) for p in stage.Traverse(Usd.TraverseInstanceProxies()))
+
+
+def add_lights(stage):
+    """Soft sky plus a sun, in the session layer like the camera, so the file itself is never changed."""
+    UsdLux.DomeLight.Define(stage, "/Viewer/Sky").CreateIntensityAttr(700.0)
+    sun = UsdLux.DistantLight.Define(stage, "/Viewer/Sun")
+    sun.CreateIntensityAttr(1800.0)
+    sun.CreateAngleAttr(2.0)
+    x = UsdGeom.Xformable(sun)
+    if st["up_y"]:
+        x.AddRotateXYZOp().Set(Gf.Vec3f(-50, -35, 0))
+    else:
+        x.AddRotateXYZOp().Set(Gf.Vec3f(40, 0, -35))
+
+
+def auto_frame(stage):
+    """Bounds of everything visible, ignoring huge ground planes and domes that would push the camera miles out."""
+    purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True)
+    lenient = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True, True)  # doesn't read visibility
+
+    def bound(prim):
+        for c in (cache, lenient):  # one malformed visibility attribute anywhere below makes the first one raise
+            try:
+                return c.ComputeWorldBound(prim).ComputeAlignedRange()
+            except Exception as e:
+                print(f"[viewer] bounds of {prim.GetPath()}: {str(e).strip()[:160]}", flush=True)
+        return Gf.Range3d()
+
+    root = stage.GetDefaultPrim() or stage.GetPseudoRoot()
+    boxes = []
+    for child in root.GetChildren() or [root]:
+        if child.GetPath().pathString.startswith("/Viewer"):
+            continue
+        r = bound(child)
+        if not r.IsEmpty():
+            boxes.append((r, child))
+    sizes = sorted((r.GetSize().GetLength() for r, _ in boxes))
+    cap = sizes[len(sizes) // 2] * 25 if sizes else 0  # drop anything 25x bigger than the median top-level prim
+    lo, hi = [1e30] * 3, [-1e30] * 3
+    for r, _ in boxes:
+        if len(boxes) > 2 and r.GetSize().GetLength() > cap:
+            continue
+        lo = [min(lo[i], r.GetMin()[i]) for i in range(3)]
+        hi = [max(hi[i], r.GetMax()[i]) for i in range(3)]
+    if lo[0] > hi[0]:
+        lo, hi = [-1, -1, 0], [1, 1, 1]
+    return frame_bounds(lo, hi, z_up=not st["up_y"])
 
 
 def save_still():
@@ -448,6 +593,12 @@ def handle(cid, m):
         hello()
     elif t == "scene":
         open_scene(m.get("id"))
+    elif t == "browse":
+        if m.get("rescan") or not BROWSER.scanned_at:
+            BROWSER.scan_async(send_browse)
+        send_browse(cid)
+    elif t == "open":
+        open_file(str(m.get("id", "")))
     elif t == "render":
         for k in ("mode", "dlss", "fg", "dof", "ev", "hero_spp", "bloom"):
             if k in m:
@@ -471,6 +622,7 @@ def handle(cid, m):
     elif t == "ping":
         ctl.broadcast(dict(t="pong", c=m.get("c")), cid)
     elif t == "quit":
+        ctl.broadcast(dict(t="stopped", why="closed from the browser"))
         st["quit"] = True
 
 
@@ -507,6 +659,7 @@ GPU = Gpu()
 def main():
     first = args.scene or CFG.get("default_scene") or next(iter(SCENES))
     open_scene(first)
+    BROWSER.scan_async(lambda: ctl.n_clients and send_browse())
     last = time.perf_counter()
     frames, fps, fps_t, stat_t, worst = 0, 0.0, last, 0.0, 0.0
     hero_after = float(CFG.get("hero_after", 0.6))
@@ -521,12 +674,29 @@ def main():
                 handle(*ctl.inbox.get_nowait())
             except Exception as e:  # a bad message must never take the viewer down
                 print("[viewer] message error:", e, flush=True)
-        if st["loading"]:
+        if st["loading"] and (st.get("load_error") or time.time() - st["loading_since"] > float(CFG.get("load_timeout", 600))):
+            err, bad = st.pop("load_error", None) or "timed out", st["loading"]
+            print(f"[viewer] could not open {bad}: {err}", flush=True)
+            ctl.broadcast(dict(t="toast", msg=f"Couldn't open {SCENES[bad].get('name', bad)}: {err}", bad=True))
+            st["loading"] = None
+            back = st.get("prev_scene") or next(k for k, v in SCENES.items() if not v.get("browsed"))
+            if back == bad:
+                raise RuntimeError(f"{bad} does not open and there is nothing to go back to")
+            st["scene"] = None
+            open_scene(back)
+        elif st["loading"]:
             msg, done, total = ctx.get_stage_loading_status()
             stage = ctx.get_stage()
             if stage and stage.GetRootLayer() and total == 0 and time.time() - st["loading_since"] > 1.0 \
                     and ctx.get_stage_state() == omni.usd.StageState.OPENED:
-                finish_open()
+                sid = st["loading"]
+                try:
+                    finish_open()
+                except Exception as e:  # an odd file must not take the viewer down: go back to the last good scene
+                    import traceback
+
+                    traceback.print_exc()
+                    st.update(loading=sid, cam=None, load_error=(str(e).strip() or repr(e)).splitlines()[0][:200])
             elif frames % 15 == 0:
                 ctl.broadcast(dict(t="loading", scene=st["loading"], p=(done / total if total else 0.0), msg=msg))
         elif st["cam"] is not None:
@@ -540,6 +710,11 @@ def main():
         fit_view()
         app.update()
         frames += 1
+        if st.get("warming"):
+            st["warming"] -= 1
+            if not st["warming"]:
+                print(f"[viewer] first picture of {st['scene']} after {time.time() - st['loading_since']:.0f}s", flush=True)
+                hello()
         st["hero_n"] = st["hero_n"] + 1 if st["rendermode"] == HERO and st["still"] > 0 else 0
         if now - fps_t >= 0.5:
             fps, fps_t = frames / (now - fps_t), now
@@ -553,9 +728,11 @@ def main():
             worst = 0.0
         if ctl.n_clients:
             st["last_client"] = time.time()
-        elif args.idle_quit and time.time() - st["last_client"] > args.idle_quit:
+            st["seen"] = True
+        elif args.idle_quit and time.time() - st["last_client"] > (args.idle_quit if st.get("seen") else max(180, args.idle_quit)):
             print("[viewer] nobody watching; exiting to free the GPU", flush=True)
             break
+    time.sleep(0.3)  # let the goodbye reach the page
 
 
 try:

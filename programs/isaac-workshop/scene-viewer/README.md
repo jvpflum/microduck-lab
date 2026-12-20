@@ -39,6 +39,18 @@ built for smooth, low-latency exploration rather than for editing:
 - **Honest HUD.** Stream fps (from `requestVideoFrameCallback`), render fps, control round trip, video bitrate (from
   WebRTC stats; hover for codec, jitter buffer and decode time), GPU memory, and which renderer is on screen.
 
+## Open any scene on the rig
+
+*▦ Browse* (or `/`) lists every USD file under the rig's scene folders (`browse_roots` in `scenes.json`), newest
+first, with Kit's saved previews where a file has one. Type to search, pick a folder, tick *Props & parts* to include
+single assets, and click (or press Enter) to open. A file that is one of the configured scenes opens with its shots and
+settings; any other file opens at the camera it was saved with, offers its own cameras as shots, and adds a *whole
+scene* shot framed from the front-left. Travel speed and clipping are sized to the scene, a file without lights gets a
+plain sky and sun (nothing is written to the file), and Y-up files work too. The first visit to a scene can take a
+couple of minutes while the rig compiles its materials; after that it is seconds. `browse_skip` lists folder names to
+leave out of the scan, such as big asset libraries. If a file can't be opened, the viewer says why and goes back
+to the scene you were in. The page only ever sends an id from the scan, never a path, so it can't read other files.
+
 ## Controls
 
 | | |
@@ -48,6 +60,7 @@ built for smooth, low-latency exploration rather than for editing:
 | Scroll | Fly: travel speed · Orbit: dolly |
 | O | Toggle orbit (drag to circle the point you were looking at) |
 | 1–9, [ ] | Glide to a shot · T: tour · B: save this view as a shot |
+| / | Browse every scene on the rig · ⏻: done, free the GPU now |
 | P | Save a still on the rig (link appears) |
 | R | Render panel · L: cycle Live / Auto / Path traced |
 | H / F | Hide UI / fullscreen |
@@ -65,7 +78,8 @@ programs/isaac-workshop/scene-viewer/mac/mdview beach    # pick a scene
 It builds the client the first time (Node 20+; the NVIDIA streaming package comes from NVIDIA's npm registry, set in
 `client/.npmrc`), checks the rig's GPU and asks before starting beside someone else's render, starts the viewer as a
 scheduled task on the rig, serves the client on `localhost:5180`, and opens Chrome. Ctrl-C stops the viewer and frees
-the GPU; it also exits by itself after 30 minutes with nobody connected.
+the GPU. Closing the browser tab does the same: the viewer exits on the rig about 45 seconds after the last tab
+closes (long enough to survive a reload), so it never sits on GPU memory, and *⏻ Done* in the viewer stops it at once.
 
 On the rig, once:
 

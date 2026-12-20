@@ -18,8 +18,10 @@ $Task = 'MicroduckSceneViewer'
 
 function Get-Viewer {
     if (Test-Path $PidFile) {
-        $p = Get-Process -Id ([int](Get-Content $PidFile)) -ErrorAction SilentlyContinue
-        if ($p) { return $p }
+        # the viewer exits by itself, and Windows reuses PIDs: only ever match (and stop) our own process
+        $id = [int](Get-Content $PidFile)
+        $c = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        if ($c -and $c.CommandLine -like '*viewer_app.py*') { return Get-Process -Id $id -ErrorAction SilentlyContinue }
     }
     return $null
 }
