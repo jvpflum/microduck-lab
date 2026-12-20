@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# One command on the Mac: start the viewer on the render rig, open it in the browser, and give the GPU back on exit.
+#   mdview [scene] [--keep]       e.g. `mdview beach`
+# Settings live in ~/.mdview (not committed):
+#   RIG_SSH=rig                     # ssh host or alias for the rig (key login)
+#   RIG_HOST=100.x.y.z              # address the Mac reaches the rig on (Tailscale or LAN)
+#   RIG_DIR='C:\Users\me\mdview\rig' # where scene-viewer/rig is checked out on the rig
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$HOME/.mdview" ] && . "$HOME/.mdview"
+: "${RIG_SSH:?set RIG_SSH in ~/.mdview}" "${RIG_HOST:?set RIG_HOST in ~/.mdview}" "${RIG_DIR:?set RIG_DIR in ~/.mdview}"
+SCENE=""; KEEP=0
+for a in "$@"; do case "$a" in --keep) KEEP=1 ;; *) SCENE="$a" ;; esac; done
+PORT=5180
+ps1() { ssh -o ConnectTimeout=8 "$RIG_SSH" "powershell -NoProfile -ExecutionPolicy Bypass -File \"$RIG_DIR\\mdview.ps1\" $*"; }
+
+# 1. client, built once (needs Node 20+; the NVIDIA package comes from NVIDIA's npm registry, see client/.npmrc)
+if [ ! -f "$HERE/client/dist/index.html" ] || [ -n "$(find "$HERE/client/src" "$HERE/client/index.html" -newer "$HERE/client/dist/index.html" 2>/dev/null | head -1)" ]; then
+  echo "• building the viewer client"
+  (cd "$HERE/client" && { [ -d node_modules ] || npm install --no-audit --no-fund; } && npm run -s build)
+fi
+
+# 2. is the GPU busy with someone else's render? Never stop it; ask.
+echo "• checking the rig's GPU"
+GPU="$(ps1 gpu || true)"; echo "$GPU" | sed 's/^/    /'
+if echo "$GPU" | grep -qi 'python' && ! ps1 status | grep -q '^running'; then
+  read -r -p "  Another GPU job is running on the rig. Start the viewer beside it anyway? [y/N] " ok
+  [[ "$ok" =~ ^[Yy] ]] || exit 1
+fi
+
+# 3. start (or reuse) the viewer on the rig
+echo "• starting the viewer on the rig"
+ps1 start ${SCENE:+-Scene $SCENE} -PublicIp "$RIG_HOST" | sed 's/^/    /'
+
+# The control channel has no login, so the rig only offers it to itself and it comes here through SSH.
+healthy() { curl -fsS -m 2 "http://127.0.0.1:8212/health" >/dev/null 2>&1; }
+if ! healthy; then
+  ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L 127.0.0.1:8212:127.0.0.1:8212 "$RIG_SSH" 2>/dev/null & TUN=$!
+  for i in $(seq 1 60); do healthy && break; sleep 1; done
+fi
+healthy || { echo "  The viewer is not answering; see viewer.log on the rig."; exit 1; }
+if ! nc -z -G 4 "$RIG_HOST" 49100 2>/dev/null; then
+  echo "  ! The rig's firewall is blocking the video (49100/tcp). See the README, \"Run it\"."
+fi
+
+cleanup() {
+  [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true
+  [ -n "${TUN:-}" ] && kill "$TUN" 2>/dev/null || true
+  if [ "$KEEP" = 0 ]; then echo; echo "• stopping the viewer on the rig (GPU freed)"; ps1 stop | sed 's/^/    /' || true; fi
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+# 4. serve the client on localhost (a secure context, so gamepads and fullscreen work) and open it
+if ! curl -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null | grep -q remote-video; then
+  python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$HERE/client/dist" >/dev/null 2>&1 & SRV=$!
+  sleep 0.5
+fi
+URL="http://localhost:$PORT/?host=$RIG_HOST&ctl=127.0.0.1:8212"
+if [ -d "/Applications/Google Chrome.app" ]; then open -a "Google Chrome" "$URL"; else open "$URL"; fi
+echo "• viewer open at $URL"
+echo "  Press Ctrl-C here when you are done to free the rig's GPU (or run with --keep)."
+while :; do sleep 1; done

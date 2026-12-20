@@ -1,0 +1,75 @@
+# Start, stop or check the scene viewer on the render rig. Run over SSH from the Mac launcher, or by hand.
+#   powershell -ExecutionPolicy Bypass -File mdview.ps1 start [-Scene xmas] [-PublicIp 100.x.y.z]
+#   powershell -ExecutionPolicy Bypass -File mdview.ps1 stop | status | gpu
+# The app runs as a scheduled task in the signed-in user's session so it outlives the SSH connection.
+param(
+    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'status', 'gpu')][string]$Action = 'status',
+    [string]$Scene = '',
+    [string]$PublicIp = '',
+    [string]$Python = $(if ($env:MDVIEW_PY) { $env:MDVIEW_PY } else { "$env:USERPROFILE\Bramble4\ov\Scripts\python.exe" })
+)
+$ErrorActionPreference = 'Stop'
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Work = Join-Path $env:USERPROFILE 'mdview'
+New-Item -ItemType Directory -Force -Path $Work | Out-Null
+$Log = Join-Path $Work 'viewer.log'
+$PidFile = Join-Path $Work 'viewer.pid'
+$Task = 'MicroduckSceneViewer'
+
+function Get-Viewer {
+    if (Test-Path $PidFile) {
+        $p = Get-Process -Id ([int](Get-Content $PidFile)) -ErrorAction SilentlyContinue
+        if ($p) { return $p }
+    }
+    return $null
+}
+
+switch ($Action) {
+    'gpu' {
+        & nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader
+        & nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
+    }
+    'status' {
+        $p = Get-Viewer
+        if ($p) { "running pid $($p.Id)" } else { 'stopped' }
+        if (Test-Path $Log) { Get-Content $Log -Tail 15 }
+    }
+    'stop' {
+        $p = Get-Viewer
+        if ($p) {
+            # the venv's python.exe is only a launcher: end its whole tree, then wait so the log and ports are free again
+            $ids = @($p.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { $_.ProcessId })
+            cmd /c "taskkill /T /F /PID $($p.Id) >nul 2>&1"
+            Wait-Process -Id $ids -Timeout 20 -ErrorAction SilentlyContinue
+            'stopped'
+        } else { 'not running' }
+        Remove-Item $PidFile -ErrorAction SilentlyContinue
+        cmd /c "schtasks /End /TN $Task >nul 2>&1 & schtasks /Delete /F /TN $Task >nul 2>&1"
+    }
+    'start' {
+        if (Get-Viewer) { 'already running'; break }
+        $argsList = @("`"$Here\viewer_app.py`"", '--config', "`"$Here\scenes.json`"")
+        if ($Scene) { $argsList += @('--scene', $Scene) }
+        if ($PublicIp) { $argsList += @('--public-ip', $PublicIp) }
+        # a tiny wrapper records the PID and the log, so 'stop' and 'status' can find it later
+        $Cmd = Join-Path $Work 'run.cmd'
+        @(
+            '@echo off',
+            'set OMNI_KIT_ACCEPT_EULA=YES',
+            "cd /d `"$Here`"",
+            "`"$Python`" -u $($argsList -join ' ') > `"$Log`" 2>&1"
+        ) | Set-Content -Encoding ASCII $Cmd
+        Remove-Item $Log -ErrorAction SilentlyContinue
+        cmd /c "schtasks /Create /F /TN $Task /SC ONCE /ST 00:00 /RL LIMITED /IT /TR `"$Cmd`" >nul 2>&1"
+        cmd /c "schtasks /Run /TN $Task >nul 2>&1"
+        $deadline = (Get-Date).AddSeconds(20)
+        do {
+            Start-Sleep -Milliseconds 500
+            $p = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+                Where-Object { $_.CommandLine -like '*viewer_app.py*' } | Select-Object -First 1
+        } until ($p -or (Get-Date) -gt $deadline)
+        if (-not $p) { 'failed to start'; if (Test-Path $Log) { Get-Content $Log -Tail 30 }; exit 1 }
+        Set-Content $PidFile $p.ProcessId
+        "started pid $($p.ProcessId)"
+    }
+}
