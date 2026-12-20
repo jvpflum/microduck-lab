@@ -22,6 +22,8 @@ sys.path.insert(0, HERE)
 ap = argparse.ArgumentParser()
 ap.add_argument("--config", default=os.path.join(HERE, "scenes.json"))
 ap.add_argument("--scene", default=None)
+ap.add_argument("--open", default=None, help="open this USD file first (the project hub uses this)")
+ap.add_argument("--open-title", default=None)
 ap.add_argument("--public-ip", default=os.environ.get("MDVIEW_PUBLIC_IP", ""))
 ap.add_argument("--ctl-port", type=int, default=int(os.environ.get("MDVIEW_CTL_PORT", "8212")))
 ap.add_argument("--ctl-host", default=os.environ.get("MDVIEW_CTL_HOST", "127.0.0.1"),
@@ -385,6 +387,20 @@ def send_browse(cid=None):
                        scanning=BROWSER.scanning, scanned_at=int(BROWSER.scanned_at)), cid)
 
 
+def open_path(path, title=None, blurb=""):
+    """Open any USD file by path. Only the hub may ask for this (it holds the token), never the browser."""
+    path = os.path.abspath(path)
+    for k, v in SCENES.items():
+        if not v.get("browsed") and os.path.normcase(os.path.abspath(os.path.expandvars(v["usd"]))) == os.path.normcase(path):
+            return open_scene(k)
+    from browse import file_id
+
+    sid = "file-" + file_id(path)
+    SCENES[sid] = dict(name=title or os.path.splitext(os.path.basename(path))[0].replace("_", " "), blurb=blurb,
+                       usd=path, browsed=True)
+    open_scene(sid)
+
+
 def open_file(fid):
     e = BROWSER.entry(fid)
     if not e:
@@ -599,6 +615,10 @@ def handle(cid, m):
         send_browse(cid)
     elif t == "open":
         open_file(str(m.get("id", "")))
+    elif t == "open_path":
+        tok = os.environ.get("MDVIEW_TOKEN", "")
+        if tok and m.get("token") == tok and isinstance(m.get("path"), str):
+            open_path(m["path"], m.get("title"), m.get("blurb", ""))
     elif t == "render":
         for k in ("mode", "dlss", "fg", "dof", "ev", "hero_spp", "bloom"):
             if k in m:
@@ -657,8 +677,10 @@ GPU = Gpu()
 
 
 def main():
-    first = args.scene or CFG.get("default_scene") or next(iter(SCENES))
-    open_scene(first)
+    if args.open:
+        open_path(args.open, args.open_title)
+    else:
+        open_scene(args.scene or CFG.get("default_scene") or next(iter(SCENES)))
     BROWSER.scan_async(lambda: ctl.n_clients and send_browse())
     last = time.perf_counter()
     frames, fps, fps_t, stat_t, worst = 0, 0.0, last, 0.0, 0.0

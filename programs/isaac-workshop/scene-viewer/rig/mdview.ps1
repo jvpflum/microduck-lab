@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File mdview.ps1 stop | status | gpu
 # The app runs as a scheduled task in the signed-in user's session so it outlives the SSH connection.
 param(
-    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'status', 'gpu')][string]$Action = 'status',
+    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'status', 'gpu', 'hub-install', 'hub-restart', 'hub-stop', 'hub-status')][string]$Action = 'status',
     [string]$Scene = '',
     [string]$PublicIp = '',
     [string]$Python = $(if ($env:MDVIEW_PY) { $env:MDVIEW_PY } else { "$env:USERPROFILE\Bramble4\ov\Scripts\python.exe" })
@@ -27,6 +27,36 @@ function Get-Viewer {
 }
 
 switch ($Action) {
+    'hub-install' {
+        # The project hub: GPU-free, always on, started at sign-in in the user's session (so the viewer it starts can
+        # use the GPU and the display like any desktop app).
+        $HubCmd = Join-Path $Work 'hub.cmd'
+        @(
+            '@echo off',
+            "cd /d `"$Here`"",
+            "`"$Python`" -u `"$Here\hub.py`" --config `"$Here\scenes.json`" > `"$Work\hub.log`" 2>&1"
+        ) | Set-Content -Encoding ASCII $HubCmd
+        cmd /c "schtasks /Create /F /TN MicroduckProjectHub /SC ONLOGON /RL LIMITED /IT /TR `"$HubCmd`" >nul 2>&1"
+        cmd /c "schtasks /Run /TN MicroduckProjectHub >nul 2>&1"
+        Start-Sleep 3
+        Get-Content (Join-Path $Work 'hub.log') -Tail 5
+    }
+    'hub-restart' {
+        Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*hub.py*' } |
+            ForEach-Object { cmd /c "taskkill /T /F /PID $($_.ProcessId) >nul 2>&1" }
+        cmd /c "schtasks /Run /TN MicroduckProjectHub >nul 2>&1"
+        Start-Sleep 3
+        Get-Content (Join-Path $Work 'hub.log') -Tail 5
+    }
+    'hub-stop' {
+        Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*hub.py*' } |
+            ForEach-Object { cmd /c "taskkill /T /F /PID $($_.ProcessId) >nul 2>&1"; "stopped hub pid $($_.ProcessId)" }
+    }
+    'hub-status' {
+        $h = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*hub.py*' }
+        if ($h) { "hub running pid $(@($h)[0].ProcessId)" } else { 'hub stopped' }
+        $l = Join-Path $Work 'hub.log'; if (Test-Path $l) { Get-Content $l -Tail 10 }
+    }
     'gpu' {
         & nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader
         & nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader

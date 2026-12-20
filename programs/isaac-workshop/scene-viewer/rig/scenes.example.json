@@ -25,6 +25,26 @@
   "browse_skip": [
     "nv-assets"
   ],
+  "hub": {
+    "$comment": "The always-on project hub (rig/hub.py). host: the rig's Tailscale address. allow: who may use it.",
+    "host": "100.x.y.z",
+    "port": 8210,
+    "allow": [
+      "127.0.0.0/8",
+      "100.x.y.z/32"
+    ],
+    "public_ip": "100.x.y.z",
+    "client": "%USERPROFILE%\\mdview\\client\\dist",
+    "blender": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+    "roots": [
+      {
+        "path": "\\\\nas\\Personal-Drive\\Projects",
+        "name": "NAS projects",
+        "host": "NAS"
+      }
+    ],
+    "rescan_minutes": 15
+  },
   "scenes": {
     "xmas": {
       "name": "Christmas sleigh run",

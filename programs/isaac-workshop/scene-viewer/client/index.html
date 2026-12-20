@@ -18,6 +18,7 @@
     <header class="bar top">
       <div class="brand"><span class="dot"></span>Microduck Viewer</div>
       <nav id="scenes" class="chips" aria-label="Scenes"></nav>
+      <button id="btn-home" class="pill hub-only" title="All projects on the network">⌂ Projects</button>
       <button id="btn-browse" class="pill browse-btn" title="Open any scene on the rig (/)">▦ Browse</button>
       <div class="spacer"></div>
       <div id="hud" class="hud" aria-live="off">
@@ -84,6 +85,24 @@
     <div id="loading-sub" class="sub"></div>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <section id="home" class="home" hidden>
+    <header class="home-top">
+      <div class="brand"><span class="dot"></span>Microduck Viewer</div>
+      <div class="home-sub">Omniverse and Blender projects across the network</div>
+      <div class="spacer"></div>
+      <div id="h-gpu" class="gpu-chip">GPU…</div>
+      <button id="h-close" class="icon" title="Back to the viewer (Esc)" aria-label="Back to the viewer" hidden>✕</button>
+    </header>
+    <div id="h-running" class="h-running" hidden></div>
+    <div class="h-tools">
+      <input id="h-search" type="search" placeholder="Search projects and files…" autocomplete="off" spellcheck="false" />
+      <nav id="h-hosts" class="b-roots"></nav>
+      <button id="h-rescan" class="icon" title="Look again" aria-label="Rescan">↻</button>
+    </div>
+    <div id="h-body" class="b-grid h-body"></div>
+    <footer id="h-status" class="b-status"></footer>
+  </section>
 
   <div id="browser" class="browser" hidden>
     <div class="browser-card" role="dialog" aria-label="Scenes on the rig">

@@ -56,3 +56,44 @@ def test_frame_bounds_sees_whole_scene_from_front_left():
 def test_frame_bounds_y_up_maps_height_to_z():
     fb = frame_bounds([-1, 0, -1], [1, 5, 1], z_up=False)  # 5 tall in Y
     assert fb["tgt"][2] > 1.5  # centre height lands on rig Z
+
+
+def _blend(path, w=4, h=2, thumb=True):
+    import struct
+
+    def blk(code, data):
+        return code + struct.pack("<i", len(data)) + b"\0" * 8 + struct.pack("<ii", 0, 1) + data
+
+    px = bytes([255, 0, 0, 255] * w + [0, 0, 255, 255] * w * (h - 1))
+    body = blk(b"REND", b"") + (blk(b"TEST", struct.pack("<ii", w, h) + px) if thumb else b"") + blk(b"GLOB", b"x" * 8)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "wb").write(b"BLENDER-v402" + body + blk(b"ENDB", b""))
+
+
+def test_blend_files_are_listed_as_projects_with_their_preview(tmp_path):
+    from browse import blend_thumbnail, projects
+
+    _blend(str(tmp_path / "blend" / "kayak.blend"))
+    _blend(str(tmp_path / "blend" / "kayak.blend1"))  # Blender's backup: ignored
+    _blend(str(tmp_path / "blend" / "plain.blend"), thumb=False)
+    touch(str(tmp_path / "usd" / "castle" / "scene.usdc"), 2000)
+    touch(str(tmp_path / "usd" / "castle" / "props" / "tower.usd"))
+    b = Browser([{"path": str(tmp_path / "blend"), "name": "Blender", "host": "NAS"},
+                 {"path": str(tmp_path / "usd"), "name": "Scenes"}], blend=True)
+    items = b.scan()
+    assert sorted(x["rel"] for x in items) == ["castle/props/tower.usd", "castle/scene.usdc", "kayak.blend", "plain.blend"]
+    kayak = next(x for x in items if x["rel"] == "kayak.blend")
+    assert kayak["app"] == "blender" and kayak["kind"] == "scene" and kayak["thumb"] and kayak["host"] == "NAS"
+    assert not next(x for x in items if x["rel"] == "plain.blend")["thumb"]
+    png = blend_thumbnail(kayak["path"])
+    assert png.startswith(b"\x89PNG") and len(png) > 50
+    ps = projects(items, pinned=[str(tmp_path / "usd" / "castle" / "scene.usdc")])
+    castle = next(p for p in ps if p["title"] == "castle")
+    assert castle["files"] == 2 and castle["pinned"] and castle["best"] == next(x["id"] for x in items if x["rel"] == "castle/scene.usdc")
+    blend = [p for p in ps if p["root"] == "Blender"]
+    assert sorted(p["title"] for p in blend) == ["kayak", "plain"] and blend[0]["apps"] == ["blender"]
+
+
+def test_usd_only_browser_ignores_blend(tmp_path):
+    _blend(str(tmp_path / "a.blend"))
+    assert Browser([str(tmp_path)]).scan() == []

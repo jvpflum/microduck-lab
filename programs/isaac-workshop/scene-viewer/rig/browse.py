@@ -9,6 +9,7 @@ import threading
 import time
 
 USD_EXT = (".usd", ".usda", ".usdc", ".usdz")
+BLEND_EXT = (".blend",)  # opened by converting to USD with headless Blender (see hub.py)
 SKIP_DIRS = {
     ".git", ".thumbs", "__pycache__", "node_modules", "textures", "texture", "materials", "mdl", "cache", ".cache",
     "out", "shots", "frames", "render", "renders", "venv", ".venv", "site-packages", "extscache", "kit",
@@ -49,13 +50,14 @@ def thumb_for(path):
 
 
 class Browser:
-    def __init__(self, roots, max_depth=5, max_files=4000, skip=()):
+    def __init__(self, roots, max_depth=5, max_files=4000, skip=(), blend=False):
         # roots: [{"path": ..., "name": ...}] or plain paths
         self.roots = [r if isinstance(r, dict) else {"path": r} for r in roots]
         for r in self.roots:
             r["path"] = os.path.abspath(os.path.expandvars(os.path.expanduser(r["path"])))
             r.setdefault("name", os.path.basename(r["path"].rstrip("\\/")) or r["path"])
         self.max_depth, self.max_files = max_depth, max_files
+        self.exts = USD_EXT + (BLEND_EXT if blend else ())
         self.skip = SKIP_DIRS | {s.lower() for s in skip}  # folder names to leave out, e.g. big asset libraries
         self.items, self.by_id = [], {}
         self.scanned_at = 0.0
@@ -74,7 +76,7 @@ class Browser:
                 if depth >= self.max_depth:
                     dirs[:] = []
                 for f in sorted(files):
-                    if not f.lower().endswith(USD_EXT):
+                    if not f.lower().endswith(self.exts):
                         continue
                     p = os.path.join(d, f)
                     try:
@@ -86,7 +88,12 @@ class Browser:
                         id=file_id(p), path=p, root=r["name"], rel=rel.replace("\\", "/"),
                         name=os.path.splitext(f)[0], title=title_of(os.path.splitext(f)[0], r["name"]), ext=os.path.splitext(f)[1][1:].lower(), size=s.st_size,
                         mtime=int(s.st_mtime), kind=kind_of(f, s.st_size, depth, rel.split(os.sep)[:-1]), thumb=thumb_for(p) is not None,
+                        host=r.get("host", ""), app="blender" if f.lower().endswith(BLEND_EXT) else "omniverse",
                     ))
+                    if f.lower().endswith(BLEND_EXT) and not any(x.lower() in PART_DIRS for x in rel.split(os.sep)[:-1]):
+                        items[-1]["kind"] = "scene"  # a .blend is a whole project file, whatever its size
+                    if f.lower().endswith(BLEND_EXT) and not items[-1]["thumb"]:
+                        items[-1]["thumb"] = blend_has_thumb(p)
                     if len(items) >= self.max_files:
                         break
                 if len(items) >= self.max_files:
@@ -144,3 +151,123 @@ def frame_bounds(lo, hi, z_up=True):
            c[2] + d * math.sin(el)]
     tgt = [c[0], c[1], c[2] - ext[2] * 0.1]
     return dict(eye=eye, tgt=tgt, f=35, speed=max(1e-3, r / 6), near=max(1e-4, r * 2e-4), far=r * 60)
+
+
+# ---------------------------------------------------------------- projects: folders of files, the unit people think in
+
+def project_key(item):
+    """Files straight in a root form one project (the root); files further down belong to the root's subfolder."""
+    parts = item["rel"].split("/")
+    if len(parts) > 1 and parts[0].lower() not in PART_DIRS:
+        return item["root"] + "/" + parts[0]
+    if item.get("app") == "blender":  # loose .blend files are each a project of their own
+        return item["root"] + "/" + item["name"]
+    return item["root"]
+
+
+def projects(items, pinned=()):
+    """Group files into projects and pick the file to open for each: a configured scene, then a viewer bake, then a
+    real scene over a part, then the biggest, newest. Sorted with the most recently touched project first."""
+    pinned = {os.path.normcase(p) for p in pinned}
+    groups = {}
+    for it in items:
+        groups.setdefault(project_key(it), []).append(it)
+    out = []
+    for key, files in groups.items():
+        def score(x):
+            return (os.path.normcase(x.get("path", "")) in pinned, "viewer" in x["name"].lower(), x["kind"] == "scene",
+                    x["app"] == "omniverse", x["size"], x["mtime"])
+        best = max(files, key=score)
+        if best["kind"] != "scene" and len(files) > 1 and not any(f["kind"] == "scene" for f in files):
+            pass  # a folder of parts only is still worth listing, opened at its biggest part
+        root, _, sub = key.partition("/")
+        title = sub.replace("_", " ").replace("-", " ").strip() if sub else root
+        if sub and title.lower() in GENERIC:
+            title = f"{root} \u00b7 {title}"
+        out.append(dict(
+            id=file_id(key), key=key, title=title, root=root, host=best.get("host", ""), best=best["id"],
+            best_title=best["title"], files=len(files), scenes=sum(f["kind"] == "scene" for f in files),
+            apps=sorted({f["app"] for f in files}), mtime=max(f["mtime"] for f in files),
+            thumb=next((f["id"] for f in sorted(files, key=score, reverse=True) if f["thumb"]), None),
+            pinned=os.path.normcase(best.get("path", "")) in pinned,
+        ))
+    out.sort(key=lambda p: -p["mtime"])
+    return out
+
+
+# ---------------------------------------------------------------- Blender previews, read straight from the .blend
+
+def _blend_blocks(f):
+    """Yield (code, data_offset, length) for each block of an uncompressed .blend file (old and 5.x headers)."""
+    head = f.read(17)
+    if not head.startswith(b"BLENDER"):
+        return
+    if head[7:8] in (b"_", b"-"):  # classic: BLENDER + ptr size + endian + 3-digit version
+        ptr = 8 if head[7:8] == b"-" else 4
+        little = head[8:9] == b"v"
+        f.seek(12)
+        hdr = 16 + ptr
+        while True:
+            b = f.read(hdr)
+            if len(b) < hdr:
+                return
+            code = b[:4]
+            n = int.from_bytes(b[4:8], "little" if little else "big")
+            yield code, f.tell(), n
+            if code == b"ENDB":
+                return
+            f.seek(n, 1)
+    else:  # BLENDER17-01v0500: 17-byte header, blocks of code, sdna, 8-byte address, 8-byte length, 8-byte count
+        f.seek(17)
+        while True:
+            b = f.read(32)
+            if len(b) < 32:
+                return
+            code = b[:4]
+            n = int.from_bytes(b[16:24], "little")
+            yield code, f.tell(), n
+            if code == b"ENDB":
+                return
+            f.seek(n, 1)
+
+
+def blend_thumbnail(path):
+    """The preview Blender stores in the file (the TEST block), as PNG bytes; None if absent or compressed."""
+    import struct
+    import zlib
+
+    try:
+        with open(path, "rb") as f:
+            for code, off, n in _blend_blocks(f):
+                if code not in (b"REND", b"TEST"):
+                    return None
+                if code == b"TEST":
+                    f.seek(off)
+                    w, h = struct.unpack("<ii", f.read(8))
+                    if not (0 < w <= 1024 and 0 < h <= 1024) or n < 8 + w * h * 4:
+                        return None
+                    px = f.read(w * h * 4)
+                    rows = [b"\0" + px[(h - 1 - y) * w * 4:(h - y) * w * 4] for y in range(h)]  # stored bottom-up
+                    raw = zlib.compress(b"".join(rows), 6)
+
+                    def chunk(t, d):
+                        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+                    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                            + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+    except (OSError, ValueError, struct.error):
+        return None
+    return None
+
+
+def blend_has_thumb(path):
+    try:
+        with open(path, "rb") as f:
+            for code, _, _ in _blend_blocks(f):
+                if code == b"TEST":
+                    return True
+                if code != b"REND":  # the preview, when saved, comes right after the render info at the top
+                    return False
+    except OSError:
+        pass
+    return False
