@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --glass: rgba(18, 20, 28, 0.58);
   --glass-hi: rgba(36, 40, 54, 0.72);

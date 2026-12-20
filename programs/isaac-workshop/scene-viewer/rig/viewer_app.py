@@ -7,9 +7,11 @@ controls go over a small WebSocket on --ctl-port (default 8212), which also serv
 See ../README.md.
 """
 import argparse
+import ctypes
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -22,6 +24,9 @@ ap.add_argument("--config", default=os.path.join(HERE, "scenes.json"))
 ap.add_argument("--scene", default=None)
 ap.add_argument("--public-ip", default=os.environ.get("MDVIEW_PUBLIC_IP", ""))
 ap.add_argument("--ctl-port", type=int, default=int(os.environ.get("MDVIEW_CTL_PORT", "8212")))
+ap.add_argument("--ctl-host", default=os.environ.get("MDVIEW_CTL_HOST", "127.0.0.1"),
+                help="address the control channel listens on. It has no login, so keep it on loopback and reach it "
+                     "through an SSH tunnel (mac/mdview does this)")
 ap.add_argument("--width", type=int, default=2560)
 ap.add_argument("--height", type=int, default=1440)
 ap.add_argument("--idle-quit", type=float, default=float(os.environ.get("MDVIEW_IDLE_QUIT", "1800")),
@@ -34,6 +39,8 @@ SHOTS_DIR = os.path.expandvars(CFG.get("shots_dir", os.path.join(HERE, "shots"))
 os.makedirs(SHOTS_DIR, exist_ok=True)
 BOOKMARKS_FILE = os.path.join(SHOTS_DIR, "bookmarks.json")
 
+HERO_STEP = max(2, int(CFG.get("hero_step", 2)))  # path-traced samples added per frame
+
 # RTX Real-Time 2.0 is the live navigation renderer; the path tracer is the hero renderer.
 LIVE, HERO = CFG.get("live_rendermode", "RealTimePathTracing"), "PathTracing"
 
@@ -42,12 +49,25 @@ from isaacsim import SimulationApp  # noqa: E402
 app = SimulationApp({
     "width": args.width, "height": args.height, "window_width": args.width, "window_height": args.height,
     "headless": True, "hide_ui": True, "renderer": LIVE, "display_options": 0,
+    # Load the livestream with the app, so its present/rate-limit defaults are in place before the renderer starts.
+    "extra_args": [
+        "--enable", "omni.kit.livestream.app",
+        "--/exts/omni.kit.livestream.app/primaryStream/signalPort=49100",
+        "--/exts/omni.kit.livestream.app/primaryStream/streamPort=47998",
+        "--/exts/omni.kit.livestream.app/primaryStream/allowDynamicResize=true",
+        "--/exts/omni.kit.livestream.app/primaryStream/enableEventTracing=false",
+        "--/app/livestream/allowResize=true", "--/app/window/drawMouse=false",
+        "--/rtx-transient/resourcemanager/enableTextureStreaming=false",
+        "--/log/channels/omni.syntheticdata.plugin=fatal",  # logs one harmless error per frame while streaming
+    ] + (["--/exts/omni.kit.livestream.app/primaryStream/publicIp=" + args.public_ip] if args.public_ip else []),
 })
 
 import carb  # noqa: E402
 import omni.kit.app  # noqa: E402
+import omni.ui as ui  # noqa: E402
 import omni.usd  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom  # noqa: E402
+import numpy as np  # noqa: E402
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt  # noqa: E402
 
 from camera import CameraRig  # noqa: E402
 from ctlserver import ControlServer  # noqa: E402
@@ -62,15 +82,7 @@ def enable(ext):
     return ok
 
 
-# ---- livestream
-LS = "/exts/omni.kit.livestream.app/primaryStream"
-S.set(f"{LS}/signalPort", 49100)
-S.set(f"{LS}/streamPort", 47998)
-S.set(f"{LS}/allowDynamicResize", True)
-if args.public_ip:
-    S.set(f"{LS}/publicIp", args.public_ip)
-S.set("/app/window/drawMouse", False)
-S.set("/app/livestream/allowResize", True)
+# ---- livestream (settings are passed on the command line above)
 if not enable("omni.kit.livestream.app"):
     enable("omni.kit.livestream.webrtc")
 
@@ -84,16 +96,44 @@ for k, v in {
 }.items():
     S.set(k, v)
 
-from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport  # noqa: E402
+from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport_window  # noqa: E402
 
-try:  # hide the viewport's own menu bar widgets if the extension is present
-    import omni.kit.viewport.menubar.core as _mb  # noqa: F401
 
-    S.set("/exts/omni.kit.viewport.menubar.core/visible", False)
-except Exception:
-    pass
+def clean_view():
+    """The stock viewport, stripped to the picture: no padding, border, badges, axis or menu bar."""
+    win = get_active_viewport_window()
+    win.padding_x = win.padding_y = 0
+    win.frame.set_style({"Window": {"border_width": 0, "border_radius": 0, "padding": 0, "margin": 0}})
+    vid = win.viewport_api.id
+    for k in ("hud", "guide/axis", "guide/grid", "guide/origin", "guide/selection", "scene/cameras", "scene/lights"):
+        S.set(f"/persistent/app/viewport/{vid}/{k}/visible", False)
+        S.set(f"/app/viewport/{vid}/{k}/visible", False)
+    try:  # hide every overlay (units badge, manipulators, menus) except the rendered picture
+        def walk(layer, depth=0):
+            for sub in getattr(layer, "layers", None) or ():
+                walk(sub, depth + 1)
+            if depth and hasattr(layer, "visible") and not getattr(layer, "name", "").startswith("Render"):
+                layer.visible = False
 
-ctl = ControlServer(args.ctl_port, SHOTS_DIR)
+        walk(win._ViewportWindow__viewport_layers)
+    except Exception as e:
+        print("[viewer] overlay layers:", repr(e), flush=True)
+    win.undock()  # docked, it sits 4 px down under an empty tab strip
+    return win
+
+
+VIEW = clean_view()
+
+
+def fit_view():
+    """Keep the viewport exactly as big as the streamed frame, whatever size the browser asks for."""
+    w, h = ui.Workspace.get_main_window_width(), ui.Workspace.get_main_window_height()
+    if w > 0 and h > 0 and (VIEW.width, VIEW.height, VIEW.position_x, VIEW.position_y) != (w, h, 0, 0):
+        VIEW.position_x = VIEW.position_y = 0
+        VIEW.width, VIEW.height = w, h
+
+
+ctl = ControlServer(args.ctl_port, SHOTS_DIR, args.ctl_host)
 ctl.start()
 ctl.ready.wait(5)
 
@@ -103,11 +143,11 @@ ctx = omni.usd.get_context()
 
 R = dict(  # render state the client can change
     mode=CFG.get("default_mode", "auto"),  # live | auto | pt
-    dlss=int(CFG.get("dlss", 2)),  # 0 performance, 1 balanced, 2 quality, 3 auto
-    fg=False, dof=False, ev=0.0, hero_spp=int(CFG.get("hero_spp", 512)), bloom=True,
+    dlss=int(CFG.get("dlss", 0)),  # 0 performance, 1 balanced, 2 quality, 3 auto
+    fg=False, dof=False, ev=0.0, hero_spp=int(CFG.get("hero_spp", 256)), bloom=True,
 )
 st = dict(scene=None, loading=None, loading_since=0.0, cam_op=None, cam=None, still=0.0, rendermode=None,
-          last_client=time.time(), bookmarks=[], user_bm={}, timeline=None)
+          swaps=[], hero_n=0, fstop_scale=100.0, last_client=time.time(), bookmarks=[], user_bm={}, timeline=None)
 
 
 def load_user_bookmarks():
@@ -121,13 +161,23 @@ st["user_bm"] = load_user_bookmarks()
 
 
 def scene_bookmarks(sid):
+    """Shots from the render script's views file (in its camera parent's space), the config, and the user."""
     sc = SCENES[sid]
     out = []
+    parent = ctx.get_stage().GetPrimAtPath(sc.get("views_parent", "/World"))
+    m = UsdGeom.Xformable(parent).ComputeLocalToWorldTransform(0) if parent else Gf.Matrix4d(1)
+
+    def world(p):
+        return list(m.Transform(Gf.Vec3d(*map(float, p)))) if isinstance(p, (list, tuple)) else p
+
     vf = sc.get("views")
     if vf and os.path.isfile(os.path.expandvars(vf)):
-        for v in json.load(open(os.path.expandvars(vf))):
-            out.append(dict(name=v["name"], eye=v["eye"], tgt=v["tgt"], f=v.get("f", 35), fstop=v.get("fstop", 0),
-                            focus=v.get("focus")))
+        views = json.load(open(os.path.expandvars(vf)))
+        if isinstance(views, dict):  # {"name": {...}} as well as [{"name": ...}]
+            views = [dict(v, name=k) for k, v in views.items()]
+        for v in views:
+            out.append(dict(name=v["name"], eye=world(v["eye"]), tgt=world(v["tgt"]), f=v.get("f", 35),
+                            fstop=v.get("fstop", 0), focus=world(v.get("focus"))))
     for v in sc.get("bookmarks", []):
         out.append(v)
     for v in st["user_bm"].get(sid, []):
@@ -138,6 +188,8 @@ def scene_bookmarks(sid):
 def set_rendermode(m):
     if st["rendermode"] == m:
         return
+    for img, when_live in st["swaps"]:  # stand-ins for what the real-time renderer can't draw
+        img.GetVisibilityAttr().Set("inherited" if when_live == (m == LIVE) else "invisible")
     S.set("/rtx/rendermode", m)
     st["rendermode"] = m
 
@@ -152,7 +204,9 @@ def apply_render():
     S.set("/rtx/post/lensFlares/enabled", False)
     S.set("/rtx/materialDb/syncLoads", False)  # keep frames flowing while textures stream in
     # path tracer: progressive, denoised, enough bounces for glass, water and snow
-    S.set("/rtx/pathtracing/spp", 1)
+    # Never 1 sample per frame: at 1 the renderer does a whole 64-sample batch in one go after every restart, which
+    # froze the Christmas scene for 1.5 to 3.4 s each time the camera stopped. At 2 the steps are about 0.1 s.
+    S.set("/rtx/pathtracing/spp", HERO_STEP)
     S.set("/rtx/pathtracing/totalSpp", R["hero_spp"])
     S.set("/rtx/pathtracing/maxBounces", 8)
     S.set("/rtx/pathtracing/maxSpecularAndTransmissionBounces", 12)
@@ -179,9 +233,7 @@ def make_camera(stage):
     cam.CreateExposureAttr(float(R["ev"]))
     st["cam_op"] = cam.AddTransformOp(opSuffix="viewer")
     st["cam"] = cam
-    vp = get_active_viewport()
-    if vp is not None:
-        vp.camera_path = CAM
+    VIEW.viewport_api.camera_path = CAM
     return cam
 
 
@@ -194,10 +246,82 @@ def push_camera():
     st["cam_op"].Set(m)
     cam.GetFocalLengthAttr().Set(float(rig.focal))
     if R["dof"] and rig.fstop > 0:
-        cam.GetFStopAttr().Set(float(rig.fstop))
+        cam.GetFStopAttr().Set(float(rig.fstop * st["fstop_scale"]))
         cam.GetFocusDistanceAttr().Set(float(max(0.02, rig.focus)))
     else:
         cam.GetFStopAttr().Set(0.0)
+
+
+def thin_instances(stage, rule, around):
+    """Level of detail for scattered instances inside shared (instanced) props. Session layer only: the scene file is
+    never touched.
+
+    rule = {"match": regex on the instanced prim's path, "instancer": child PointInstancer, "levels": [[metres, keep
+    one in k], ...]}. Each prop/level pair becomes one shared prototype, so the copies stay instanced. The clumps that
+    are kept grow to cover about the same area. The Christmas trees carry millions of snow clumps, and they alone took
+    about 10 of 19 ms per frame.
+    """
+    pat, child = re.compile(rule["match"]), rule["instancer"]
+    levels = rule.get("levels", [[2.5, 1], [5, 4], [10, 16], [1e9, 64]])
+    rng, made, n_props = np.random.default_rng(7), {}, 0
+    stage.OverridePrim("/ViewerLOD")  # an "over" is never drawn itself
+
+    def proto(ref, k):
+        key = (str(ref.assetPath), str(ref.primPath), k)
+        if key in made:
+            return made[key]
+        path = f"/ViewerLOD/L{len(made)}"
+        stage.OverridePrim(path).GetReferences().AddReference(ref)
+        pi = UsdGeom.PointInstancer(stage.GetPrimAtPath(f"{path}/{child}"))
+        idx = np.asarray(pi.GetProtoIndicesAttr().Get())
+        n = len(idx)
+        keep = min(n, max(300, n // k))
+        sel = np.sort(rng.choice(n, keep, replace=False))
+        pos, ori, scales = pi.GetPositionsAttr().Get(), pi.GetOrientationsAttr().Get(), pi.GetScalesAttr().Get()
+        scales = np.asarray(scales, np.float32) if scales else np.ones((n, 3), np.float32)
+        pi.GetProtoIndicesAttr().Set(Vt.IntArray.FromNumpy(idx[sel].astype(np.int32)))
+        pi.GetPositionsAttr().Set(Vt.Vec3fArray.FromNumpy(np.asarray(pos, np.float32)[sel]))
+        pi.GetScalesAttr().Set(Vt.Vec3fArray.FromNumpy(scales[sel] * min(3.0, math.sqrt(n / keep))))
+        if ori:
+            pi.GetOrientationsAttr().Set(type(ori)([ori[int(i)] for i in sel]))
+        made[key] = path
+        return path
+
+    for prim in [p for p in stage.Traverse() if p.IsInstance() and pat.search(str(p.GetPath()))]:
+        c = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(0).ExtractTranslation()
+        d = math.hypot(c[0] - around[0], c[1] - around[1])
+        k = next((k for lim, k in levels if d <= lim), levels[-1][1])
+        refs = [x for spec in prim.GetPrimStack() for x in spec.referenceList.GetAddedOrExplicitItems()]
+        if k > 1 and len(refs) == 1:
+            prim.GetReferences().SetReferences([Sdf.Reference("", proto(refs[0], k))])
+            n_props += 1
+    print(f"[viewer] lighter copies for {n_props} distant props, {len(made)} prototypes", flush=True)
+
+
+def make_swaps(stage, cfg):
+    """Real-time stand-ins, on the session layer. Water lying millimetres above sand comes out black in the real-time
+    renderer, so while the camera moves "hide" prims are left out and "gloss" prims ({path: [r, g, b]}) are drawn as a
+    plain shiny surface; the path tracer always gets the real thing."""
+    out = []
+    for path in list(cfg.get("hide", [])) + list(cfg.get("gloss", {})):
+        out.append((UsdGeom.Imageable(stage.GetPrimAtPath(path)), False))
+    for i, (path, color) in enumerate(cfg.get("gloss", {}).items()):
+        mat = UsdShade.Material.Define(stage, f"/Viewer/Gloss{i}Mat")
+        sh = UsdShade.Shader.Define(stage, f"/Viewer/Gloss{i}Mat/Shader")
+        sh.SetSourceAsset(Sdf.AssetPath("OmniPBR.mdl"), "mdl")
+        sh.SetSourceAssetSubIdentifier("OmniPBR", "mdl")
+        sh.CreateInput("diffuse_color_constant", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
+        sh.CreateInput("reflection_roughness_constant", Sdf.ValueTypeNames.Float).Set(0.04)
+        sh.CreateInput("specular_level", Sdf.ValueTypeNames.Float).Set(1.0)
+        mat.CreateSurfaceOutput("mdl").ConnectToSource(sh.ConnectableAPI(), "out")
+        src = stage.GetPrimAtPath(path)
+        holder = UsdGeom.Xform.Define(stage, f"/Viewer/Gloss{i}")
+        holder.AddTransformOp().Set(UsdGeom.Xformable(src.GetParent()).ComputeLocalToWorldTransform(0))
+        twin = stage.DefinePrim(f"/Viewer/Gloss{i}/Mesh", src.GetTypeName())
+        twin.GetReferences().AddInternalReference(path)
+        UsdShade.MaterialBindingAPI.Apply(twin).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+        out.append((UsdGeom.Imageable(twin), True))
+    return out
 
 
 def scene_list():
@@ -214,7 +338,7 @@ def open_scene(sid):
         return
     path = os.path.expandvars(SCENES[sid]["usd"])
     print(f"[viewer] opening {sid}: {path}", flush=True)
-    st.update(loading=sid, loading_since=time.time(), cam=None, cam_op=None)
+    st.update(loading=sid, loading_since=time.time(), cam=None, cam_op=None, swaps=[])
     ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Opening " + SCENES[sid].get("name", sid)))
     import asyncio
 
@@ -225,14 +349,20 @@ def finish_open():
     sid = st["loading"]
     sc = SCENES[sid]
     stage = ctx.get_stage()
-    st.update(scene=sid, loading=None, rendermode=None)
+    st.update(scene=sid, loading=None, rendermode=None, swaps=[])
     make_camera(stage)
+    st["swaps"] = make_swaps(stage, sc.get("live_swap", {}))
     st["bookmarks"] = scene_bookmarks(sid)
     home = sc.get("home") or (st["bookmarks"][0] if st["bookmarks"] else dict(eye=[3, -3, 1.5], tgt=[0, 0, .5], f=35))
+    for rule in sc.get("thin", []):
+        thin_instances(stage, rule, home["tgt"])
     rig.__init__(home["eye"], home["tgt"], home.get("f", 35), sc.get("speed", 1.0))
     rig.fstop = float(home.get("fstop", 0) or 0)
+    if isinstance(home.get("focus"), (list, tuple)):
+        rig.focus = math.dist(home["eye"], home["focus"])
+    st["fstop_scale"] = UsdGeom.GetStageMetersPerUnit(stage) / 0.01  # USD lens units assume centimetres
     tl = None
-    if stage.HasAuthoredTimeCodeRange() and stage.GetEndTimeCode() > stage.GetStartTimeCode():
+    if sc.get("timeline") and stage.GetEndTimeCode() > stage.GetStartTimeCode():
         tl = dict(start=stage.GetStartTimeCode(), end=stage.GetEndTimeCode(), fps=stage.GetTimeCodesPerSecond())
     st["timeline"] = tl
     apply_render()
@@ -242,9 +372,8 @@ def finish_open():
 
 
 def save_still():
-    vp = get_active_viewport()
     name = time.strftime("view-%Y%m%d-%H%M%S") + ".png"
-    capture_viewport_to_file(vp, os.path.join(SHOTS_DIR, name))
+    capture_viewport_to_file(VIEW.viewport_api, os.path.join(SHOTS_DIR, name))
     return name
 
 
@@ -317,29 +446,48 @@ def handle(cid, m):
         st["quit"] = True
 
 
-def gpu_line():
-    try:
-        import pynvml
+class Gpu:
+    """GPU memory and load straight from the driver's NVML library, so nothing has to be installed."""
 
-        if not getattr(gpu_line, "h", None):
-            pynvml.nvmlInit()
-            gpu_line.h = pynvml.nvmlDeviceGetHandleByIndex(0)
-        mem = pynvml.nvmlDeviceGetMemoryInfo(gpu_line.h)
-        ut = pynvml.nvmlDeviceGetUtilizationRates(gpu_line.h)
-        return dict(used=round(mem.used / 2**30, 1), total=round(mem.total / 2**30, 1), util=ut.gpu)
-    except Exception:
-        return None
+    class Mem(ctypes.Structure):
+        _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
+
+    class Util(ctypes.Structure):
+        _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
+
+    def __init__(self):
+        try:
+            self.lib = ctypes.CDLL("nvml.dll" if os.name == "nt" else "libnvidia-ml.so.1")
+            self.h = ctypes.c_void_p()
+            self.ok = self.lib.nvmlInit_v2() == 0 and self.lib.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(self.h)) == 0
+        except OSError:
+            self.ok = False
+
+    def read(self):
+        if not self.ok:
+            return None
+        m, u = self.Mem(), self.Util()
+        if self.lib.nvmlDeviceGetMemoryInfo(self.h, ctypes.byref(m)) or \
+                self.lib.nvmlDeviceGetUtilizationRates(self.h, ctypes.byref(u)):
+            return None
+        return dict(used=round(m.used / 2**30, 1), total=round(m.total / 2**30, 1), util=u.gpu)
+
+
+GPU = Gpu()
 
 
 def main():
     first = args.scene or CFG.get("default_scene") or next(iter(SCENES))
     open_scene(first)
     last = time.perf_counter()
-    frames, fps, fps_t, stat_t = 0, 0.0, last, 0.0
+    frames, fps, fps_t, stat_t, worst = 0, 0.0, last, 0.0, 0.0
     hero_after = float(CFG.get("hero_after", 0.6))
     while app.is_running() and not st.get("quit"):
         now = time.perf_counter()
         dt, last = now - last, now
+        worst = max(worst, dt)
+        if dt > 0.25:
+            print(f"[viewer] slow frame {dt * 1000:.0f} ms, {st['rendermode']}, still {st['still']:.2f}", flush=True)
         while not ctl.inbox.empty():
             try:
                 handle(*ctl.inbox.get_nowait())
@@ -361,8 +509,10 @@ def main():
                 st["still"] += dt
             if R["mode"] == "auto":  # live renderer while moving, path tracer once the camera settles
                 set_rendermode(HERO if st["still"] > hero_after else LIVE)
+        fit_view()
         app.update()
         frames += 1
+        st["hero_n"] = st["hero_n"] + 1 if st["rendermode"] == HERO and st["still"] > 0 else 0
         if now - fps_t >= 0.5:
             fps, fps_t = frames / (now - fps_t), now
             frames = 0
@@ -370,7 +520,9 @@ def main():
             stat_t = now
             ctl.broadcast(dict(t="stats", fps=round(fps, 1), ms=round(dt * 1000, 1), cam=rig.state(),
                                rendermode="path traced" if st["rendermode"] == HERO else "real-time",
-                               still=round(st["still"], 1), gpu=gpu_line() if int(now) % 2 == 0 else None))
+                               refined=round(min(1.0, st["hero_n"] * HERO_STEP / max(1, R["hero_spp"])), 2),
+                               worst=round(worst * 1000), gpu=GPU.read()))
+            worst = 0.0
         if ctl.n_clients:
             st["last_client"] = time.time()
         elif args.idle_quit and time.time() - st["last_client"] > args.idle_quit:

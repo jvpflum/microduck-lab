@@ -31,19 +31,33 @@ fi
 # 3. start (or reuse) the viewer on the rig
 echo "• starting the viewer on the rig"
 ps1 start ${SCENE:+-Scene $SCENE} -PublicIp "$RIG_HOST" | sed 's/^/    /'
-for i in $(seq 1 60); do curl -fsS -m 2 "http://$RIG_HOST:8212/health" >/dev/null 2>&1 && break; sleep 1; done
+
+# The control channel has no login, so the rig only offers it to itself and it comes here through SSH.
+healthy() { curl -fsS -m 2 "http://127.0.0.1:8212/health" >/dev/null 2>&1; }
+if ! healthy; then
+  ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L 127.0.0.1:8212:127.0.0.1:8212 "$RIG_SSH" 2>/dev/null & TUN=$!
+  for i in $(seq 1 60); do healthy && break; sleep 1; done
+fi
+healthy || { echo "  The viewer is not answering; see viewer.log on the rig."; exit 1; }
+if ! nc -z -G 4 "$RIG_HOST" 49100 2>/dev/null; then
+  echo "  ! The rig's firewall is blocking the video (49100/tcp). See the README, \"Run it\"."
+fi
 
 cleanup() {
   [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true
+  [ -n "${TUN:-}" ] && kill "$TUN" 2>/dev/null || true
   if [ "$KEEP" = 0 ]; then echo; echo "• stopping the viewer on the rig (GPU freed)"; ps1 stop | sed 's/^/    /' || true; fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 0' INT TERM
 
 # 4. serve the client on localhost (a secure context, so gamepads and fullscreen work) and open it
-python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$HERE/client/dist" >/dev/null 2>&1 & SRV=$!
-sleep 0.5
-URL="http://localhost:$PORT/?host=$RIG_HOST"
-if [ -d "/Applications/Google Chrome.app" ]; then open -a "Google Chrome" --args --new-window "$URL"; else open "$URL"; fi
+if ! curl -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null | grep -q remote-video; then
+  python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$HERE/client/dist" >/dev/null 2>&1 & SRV=$!
+  sleep 0.5
+fi
+URL="http://localhost:$PORT/?host=$RIG_HOST&ctl=127.0.0.1:8212"
+if [ -d "/Applications/Google Chrome.app" ]; then open -a "Google Chrome" "$URL"; else open "$URL"; fi
 echo "• viewer open at $URL"
 echo "  Press Ctrl-C here when you are done to free the rig's GPU (or run with --keep)."
-wait "$SRV"
+while :; do sleep 1; done

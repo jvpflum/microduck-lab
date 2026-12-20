@@ -10,7 +10,7 @@ built for smooth, low-latency exploration rather than for editing:
  │ capture layer: keys, mouse,  │   49100/tcp signal │   ▲                                 │
  │ gamepad → intents @60 Hz ────┼── 47998/udp media  │   │ renders /Viewer/Cam every frame  │
  │ glass UI: scenes, shots,     │                    │ viewer_app.py main loop              │
- │ render, lens, HUD  ◀─────────┼── WebSocket 8212 ──┤   CameraRig: damped fly/orbit/glide  │
+ │ render, lens, HUD  ◀─────────┼── WS 8212 via SSH ─┤   CameraRig: damped fly/orbit/glide  │
  └──────────────────────────────┘   (control, stats) │   auto renderer: RT2 ↔ path tracer   │
                                                      └─────────────────────────────────────┘
 ```
@@ -20,9 +20,15 @@ built for smooth, low-latency exploration rather than for editing:
 - **Intents, not positions.** The browser sends "move forward, turn 12 px" at 60 Hz. The rig integrates them every
   rendered frame with frame-rate-independent damping (`rig/camera.py`), so uneven Wi-Fi packets never show up as
   judder. Intents expire after 0.3 s, so a dropped connection can't leave the camera drifting.
-- **Two renderers, chosen for you.** While the camera moves you see RTX Real-Time 2.0 with DLSS. About 0.6 s after
-  it stops, the viewer switches to the path tracer and refines the frame to hero quality (512 samples by default),
+- **Two renderers, chosen for you.** While the camera moves you see RTX Real-Time 2.0 with DLSS, at a steady 60 fps in 1080p on an RTX 5090. About 0.6 s after
+  it stops, the viewer switches to the path tracer and refines the frame to hero quality (256 samples by default; the badge shows how far along it is),
   so a pause looks like the final film stills. *Live* and *Path traced* pin either one.
+- **Lighter distant props.** A scene can list heavy props to `thin` (the Christmas trees' needles): far copies use a
+  fraction of the needles, shared between trees. That took the Christmas frame from 19.5 to 9.4 ms.
+- **Stand-ins for what real time can't draw.** Water lying millimetres above sand renders black in the real-time
+  renderer. `live_swap` hides it or gives it a plain glossy surface while moving; the path tracer gets the real thing.
+- **Instant reload.** The rig serves one viewer, and normally holds a closed page's seat for 35 s. The page hands it
+  back as it leaves, so a reload takes under a second. (After a browser crash, expect the 35 s.)
 - **Minimal video latency.** The client asks Chrome for a zero playout buffer on the WebRTC receiver (the rig is on
   the LAN or Tailscale), and the control socket runs with Nagle off.
 - **Cinematic moves.** Shot buttons glide with a smootherstep ease and a slight crane lift, carrying focal length,
@@ -63,8 +69,12 @@ On the rig, once:
 1. Copy `rig/` somewhere and make `rig/scenes.json` from `scenes.example.json` (paths, per-scene speed and settings).
 2. Bake a posed moment of each animated scene. The Christmas scene's poses live in the render script, so
    `shots.py views=views.json only=ducks-three-quarter bake=viewer_scene.usda out=out\bake` writes
-   `viewer_scene.usda` (scene + that moment's poses, lights and particles) without rendering.
-3. Allow inbound 49100/tcp, 47998/udp and 8212/tcp from the Mac's network in the firewall.
+   `viewer_scene.usda` (scene + that moment's poses, lights and particles) without rendering. A scene that is already
+   still, like the beach, can be opened directly.
+3. Allow inbound 49100/tcp and 47998/udp in the firewall, from the Mac's address only. Leave 8212 closed: the control
+   channel has no login, listens on the rig's own loopback, and reaches the Mac through the SSH tunnel `mac/mdview`
+   opens. If the video still can't connect, look for inbound *Block* rules named `python.exe`: Windows adds them by
+   itself the first time an unknown program listens, and a block beats any allow.
 
 `rig/mdview.ps1 start|stop|status|gpu` does the rig side by hand.
 
@@ -83,5 +93,5 @@ On the rig, once:
 
 - One viewer at a time (Kit livestream serves one client).
 - Christmas is a frozen moment; the sleigh run itself still comes from `shots.py`. Scenes with authored time samples
-  get a play bar.
-- The viewer shares the GPU. It uses roughly 10–16 GB at 1440p; a long render beside it slows down.
+  get a play bar when their entry in `scenes.json` says `"timeline": true`.
+- The viewer shares the GPU. It uses roughly 12 GB at 1080p; a long render beside it slows down.

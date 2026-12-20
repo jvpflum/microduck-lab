@@ -5,7 +5,8 @@ import { VideoStream, netStats } from './stream';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
 const HOST = q.get('host') || localStorage.getItem('mdview.host') || location.hostname;
-const CTL_PORT = Number(q.get('ctl') || 8212);
+// the control channel has no login, so mac/mdview brings it here through an SSH tunnel: ?ctl=127.0.0.1:8212
+const CTL = q.get('ctl') || `${HOST}:8212`;
 localStorage.setItem('mdview.host', HOST);
 
 const pref = {
@@ -14,7 +15,7 @@ const pref = {
   invert: localStorage.getItem('mdview.invert') === '1',
 };
 
-const ctl = new Control(`ws://${HOST}:${CTL_PORT}`);
+const ctl = new Control(`ws://${CTL}`);
 let scenes: { id: string; name: string; blurb: string }[] = [];
 let current = '';
 let bookmarks: any[] = [];
@@ -54,21 +55,23 @@ const video = new VideoStream(HOST, {
     streamUp = false;
     document.body.classList.remove('live');
     showLoading('Video stream lost', null, why + ' · retrying');
-    setTimeout(() => video.reconnect(pref.res), 2500);
+    video.restartPage();
   },
-});
+}, () => !rigUp || !loading.classList.contains('gone'));
 showLoading('Connecting to the render rig…', null, HOST);
-video.connect(pref.res);
+// connect on the rig's first hello: by then it has freed the seat of any page that just closed
+let asked = false;
 let resizeT = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeT);
-  resizeT = window.setTimeout(() => pref.res === 'native' && video.reconnect(pref.res), 900);
+  resizeT = window.setTimeout(() => asked && pref.res === 'native' && video.reconnect(pref.res), 900);
 });
 
 // ---------------------------------------------------------------- rig messages
 ctl.on('_open', () => { rigUp = true; });
 ctl.on('_close', () => { rigUp = false; showLoading('Lost the rig', null, 'reconnecting…'); });
 ctl.on('hello', (m: Msg) => {
+  if (!asked) { asked = true; video.connect(pref.res); }
   scenes = m.scenes; current = m.scene || ''; bookmarks = m.bookmarks || []; render = m.render; cam = m.cam;
   drawScenes(); drawRail(); syncPanel(); drawTimeline(m.timeline);
   if (current && streamUp) hideLoading();
@@ -81,7 +84,7 @@ ctl.on('loading', (m: Msg) => {
 ctl.on('render', (m: Msg) => { render = m.render; syncPanel(); });
 ctl.on('cam', (m: Msg) => { cam = m.cam; syncPanel(); });
 ctl.on('shot', (m: Msg) => {
-  const url = `http://${HOST}:${CTL_PORT}${m.url}`;
+  const url = `http://${CTL}${m.url}`;
   toast(`Still saved · <a href="${esc(url)}" target="_blank" rel="noopener">${esc(m.name)}</a>`, false, 6000);
 });
 ctl.on('stats', (m: Msg) => {
@@ -89,7 +92,8 @@ ctl.on('stats', (m: Msg) => {
   cam = m.cam;
   const hero = m.rendermode === 'path traced';
   const b = $('m-mode');
-  b.textContent = hero ? (m.still > 0.6 ? 'path traced · refining' : 'path traced') : 'real-time';
+  b.textContent = hero ? (m.refined < 1 ? `path traced · ${Math.round(m.refined * 100)}%` : 'path traced') : 'real-time';
+  b.title = `slowest recent frame ${m.worst} ms`;
   b.classList.toggle('hero', hero);
   if (m.gpu) $('m-gpu').textContent = `${m.gpu.used}`;
   syncSpeed();
@@ -223,7 +227,7 @@ cap.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
 window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).closest('input, select')) return;
+  if ((e.target as HTMLElement).closest?.('input, select')) return;
   if (MOVE.has(e.code)) { keys.add(e.code); e.preventDefault(); stopTour(); return; }
   if (e.repeat) return;
   const n = Number(e.key);

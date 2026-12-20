@@ -36,9 +36,15 @@ switch ($Action) {
     }
     'stop' {
         $p = Get-Viewer
-        if ($p) { Stop-Process -Id $p.Id -Force; 'stopped' } else { 'not running' }
+        if ($p) {
+            # the venv's python.exe is only a launcher: end its whole tree, then wait so the log and ports are free again
+            $ids = @($p.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { $_.ProcessId })
+            cmd /c "taskkill /T /F /PID $($p.Id) >nul 2>&1"
+            Wait-Process -Id $ids -Timeout 20 -ErrorAction SilentlyContinue
+            'stopped'
+        } else { 'not running' }
         Remove-Item $PidFile -ErrorAction SilentlyContinue
-        schtasks /End /TN $Task 2>$null | Out-Null
+        cmd /c "schtasks /End /TN $Task >nul 2>&1 & schtasks /Delete /F /TN $Task >nul 2>&1"
     }
     'start' {
         if (Get-Viewer) { 'already running'; break }
@@ -54,8 +60,8 @@ switch ($Action) {
             "`"$Python`" -u $($argsList -join ' ') > `"$Log`" 2>&1"
         ) | Set-Content -Encoding ASCII $Cmd
         Remove-Item $Log -ErrorAction SilentlyContinue
-        schtasks /Create /F /TN $Task /SC ONCE /ST 00:00 /RL LIMITED /IT /TR "`"$Cmd`"" | Out-Null
-        schtasks /Run /TN $Task | Out-Null
+        cmd /c "schtasks /Create /F /TN $Task /SC ONCE /ST 00:00 /RL LIMITED /IT /TR `"$Cmd`" >nul 2>&1"
+        cmd /c "schtasks /Run /TN $Task >nul 2>&1"
         $deadline = (Get-Date).AddSeconds(20)
         do {
             Start-Sleep -Milliseconds 500

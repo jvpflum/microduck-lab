@@ -6,6 +6,15 @@ import * as Lib from '@nvidia/omniverse-webrtc-streaming-library';
 const AppStreamer: any = (Lib as any).AppStreamer;
 const StreamType: any = (Lib as any).StreamType ?? { DIRECT: 'direct' };
 
+// Data channels, so the page can say goodbye by itself. The library's own terminate() does its work in later tasks,
+// which a closing page never gets to run.
+const CHANNELS: RTCDataChannel[] = [];
+const dcSend = RTCDataChannel.prototype.send;
+RTCDataChannel.prototype.send = function (this: RTCDataChannel, ...a: any[]) {
+  if (!CHANNELS.includes(this)) CHANNELS.push(this);
+  return (dcSend as any).apply(this, a);
+};
+
 // Keep a handle on the library's peer connections: we ask the browser for the smallest playout buffer (the rig is
 // on the LAN, so latency beats smoothing) and read real stats (bitrate, codec, loss) for the HUD.
 const PCS: RTCPeerConnection[] = [];
@@ -14,6 +23,7 @@ const NativePC = window.RTCPeerConnection;
   constructor(...a: any[]) {
     super(...(a as [RTCConfiguration?]));
     PCS.push(this);
+    this.addEventListener('datachannel', (e) => CHANNELS.push(e.channel));
     this.addEventListener('track', (e: RTCTrackEvent) => {
       try {
         (e.receiver as any).jitterBufferTarget = 0;
@@ -24,6 +34,8 @@ const NativePC = window.RTCPeerConnection;
     });
   }
 };
+
+(window as any).__mdviewStream = AppStreamer; // for tests
 
 export type NetStats = { mbps: number; codec: string; lost: number; jitterMs: number; decodeMs: number };
 let prevBytes = 0, prevT = 0;
@@ -51,6 +63,15 @@ export async function netStats(): Promise<NetStats | null> {
   return out;
 }
 
+/** Hand the rig's only seat back, synchronously. Without this the next visit waits about 35 s. */
+function goodbye() {
+  const open = CHANNELS.filter((c) => c.label === 'control_channel' && c.readyState === 'open');
+  for (const c of open) dcSend.call(c, JSON.stringify({ exitMessage: { code: 0 } }) as any);
+  if (!open.length) return;
+  const t = performance.now(); // the network thread sends it; give it a moment before the page dies
+  while (performance.now() - t < 120);
+}
+
 export type StreamEvents = {
   onReady: () => void;
   onLost: (why: string) => void;
@@ -58,6 +79,10 @@ export type StreamEvents = {
 
 export class VideoStream {
   private started = false;
+  private watchdog = 0;
+  private life = 0;
+  private leaving = false;
+  private stalled = 0;
   private frames = 0;
   private lastCount = 0;
   private lastT = performance.now();
@@ -65,7 +90,7 @@ export class VideoStream {
   fps = 0;
   dropped = 0;
 
-  constructor(private host: string, private ev: StreamEvents) {
+  constructor(private host: string, private ev: StreamEvents, private paused: () => boolean) {
     const v = this.video;
     const tick = () => {
       this.frames++;
@@ -73,6 +98,11 @@ export class VideoStream {
     };
     if ('requestVideoFrameCallback' in v) (v as any).requestVideoFrameCallback(tick);
     setInterval(() => this.measure(), 500);
+    // The rig serves one viewer at a time: hand the seat back when the page goes, or the next visit waits for a timeout.
+    window.addEventListener('beforeunload', () => {
+      this.life++;
+      goodbye();
+    });
   }
 
   get video() {
@@ -90,6 +120,12 @@ export class VideoStream {
   }
 
   async connect(pref: string) {
+    // After a crash the rig holds the old seat for about half a minute; the library waits that out and tries again.
+    // Trying sooner only renews the hold, so this is a last resort.
+    clearTimeout(this.watchdog);
+    this.watchdog = window.setTimeout(() => !this.started && this.restartPage(), 45000);
+    const life = ++this.life; // callbacks of a stream we closed ourselves are not news
+    const lost = (why: string) => life === this.life && this.ev.onLost(why);
     const [width, height] = this.size(pref);
     const streamConfig = {
       videoElementId: 'remote-video',
@@ -108,35 +144,49 @@ export class VideoStream {
       onStart: (m: any) => {
         if (m?.action === 'start' && m?.status === 'success' && !this.started) {
           this.started = true;
+          sessionStorage.removeItem('mdview.tries');
           const v = this.video;
           v.muted = true;
           v.play().catch(() => {});
           this.ev.onReady();
         } else if (m?.status === 'error') {
-          this.ev.onLost(String(m?.info ?? 'stream error'));
+          lost(String(m?.info ?? 'stream error'));
         }
       },
-      onStop: () => this.ev.onLost('stream stopped'),
-      onTerminate: () => this.ev.onLost('stream ended'),
+      onStop: () => lost('stream stopped'),
+      onTerminate: () => lost('stream ended'),
       onCustomEvent: () => {},
     };
     try {
       await AppStreamer.connect({ streamSource: StreamType.DIRECT, streamConfig });
     } catch (e: any) {
-      this.ev.onLost(String(e?.info ?? e?.message ?? e));
+      lost(String(e?.info ?? e?.message ?? e));
     }
     return [width, height];
   }
 
+  /**
+   * Start over with a fresh page. A half-open attempt can't be cancelled from here: the library keeps it alive and it
+   * later takes the rig's only seat from the stream that works. The camera lives on the rig, so nothing is lost.
+   */
+  restartPage() {
+    if (this.leaving) return;
+    this.leaving = true;
+    const n = Number(sessionStorage.getItem('mdview.tries') || 0) + 1;
+    sessionStorage.setItem('mdview.tries', String(n));
+    setTimeout(() => location.reload(), Math.min(5000, 300 * n)); // beforeunload says goodbye
+  }
+
   async reconnect(pref: string) {
+    this.life++;
     try {
-      AppStreamer.stop();
-      (AppStreamer as any)._stream = null;
+      await AppStreamer.terminate(false);
     } catch {
-      /* already stopped */
+      /* never connected */
     }
+    (AppStreamer as any)._stream = null;
     this.started = false;
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 300));
     return this.connect(pref);
   }
 
@@ -145,6 +195,10 @@ export class VideoStream {
     this.fps = ((this.frames - this.lastCount) * 1000) / (now - this.lastT);
     this.lastCount = this.frames;
     this.lastT = now;
+    // the rig sends frames even when nothing moves, so a long silence means the stream died without saying so
+    const quiet = this.started && this.fps === 0 && document.visibilityState === 'visible' && !this.paused();
+    this.stalled = quiet ? this.stalled + 1 : 0;
+    if (this.stalled > 8) this.ev.onLost('no picture');
     const q = this.video.getVideoPlaybackQuality?.();
     if (q) {
       this.dropped = q.droppedVideoFrames - this.dropped0;
