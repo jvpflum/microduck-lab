@@ -61,6 +61,9 @@ A root holds one project per subfolder; give it `"one": true` when the whole fol
 picture. Without one, the card gets a picture of the opening shot the first time someone opens it. Requests from
 other web pages are refused, and scripts stored inside a `.blend` are never run.
 
+A scene on a network share is copied to the rig with its textures first (`mdview\cache\net`, at most 15 GB), because the
+renderer can't build its texture cache from a share.
+
 What carries over from Blender: shapes, image textures, lamps, cameras (it starts on the scene's active one) and
 exposure. Procedural materials become one flat colour, roughness and glow each, because USD can't carry the nodes. Fog
 boxes and anything hidden from renders are left out. Links to other `.blend` files keep their own materials as they are.
@@ -130,6 +133,7 @@ On the rig, once:
 | `rig/live_water.mdl` | Glossy stand-in for refracting sea water in real-time mode |
 | `rig/hub.py` | Always-on project hub: lists projects, converts Blender files, starts and stops the viewer |
 | `rig/blend_export.py` | Runs inside Blender: writes the open `.blend` as USD the viewer can draw |
+| `rig/nearby.py` | Copies a scene and what it uses off a network share before it is opened |
 | `rig/ctlserver.py` | Standard-library WebSocket + read-only HTTP for stills, on its own thread |
 | `rig/mdview.ps1` | Start / stop / status on Windows |
 | `client/` | Vite + TypeScript client, no framework |

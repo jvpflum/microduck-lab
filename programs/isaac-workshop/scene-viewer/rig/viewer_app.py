@@ -71,11 +71,12 @@ import omni.kit.app  # noqa: E402
 import omni.ui as ui  # noqa: E402
 import omni.usd  # noqa: E402
 import numpy as np  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt  # noqa: E402
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, UsdUtils, Vt  # noqa: E402
 
 from browse import Browser, frame_bounds, thumb_for  # noqa: E402
 from camera import CameraRig  # noqa: E402
 from ctlserver import ControlServer  # noqa: E402
+from nearby import bring_near, is_network  # noqa: E402
 
 S = carb.settings.get_settings()
 FILM_ISO = S.get("/rtx/post/tonemap/filmIso") or 100.0
@@ -427,6 +428,17 @@ def hello(cid=None):
                        cam=rig.state(), timeline=st["timeline"]), cid)
 
 
+NET_CACHE = os.path.join(os.path.expanduser("~"), "mdview", "cache", "net")
+
+
+def dependencies(path):
+    """Every layer and texture a scene uses; a .usdz carries its own."""
+    if path.lower().endswith(".usdz"):
+        return []
+    layers, assets, _ = UsdUtils.ComputeAllDependencies(path)
+    return [x.realPath for x in layers if x.realPath] + [str(a) for a in assets]
+
+
 def open_scene(sid):
     if sid not in SCENES or st["loading"]:
         return
@@ -449,7 +461,21 @@ def open_scene(sid):
         if not ok:
             st["load_error"] = err or "could not open the file"
 
-    asyncio.ensure_future(ctx.open_stage_async(path)).add_done_callback(done)
+    async def go():
+        near = path
+        if is_network(path):
+            st["copying"] = True
+            ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Copying it from the network"))
+            try:
+                near = await asyncio.get_event_loop().run_in_executor(None, bring_near, path, NET_CACHE, dependencies)
+            except Exception as e:  # still worth showing, if only without its textures
+                print("[viewer] network copy:", repr(e), flush=True)
+            finally:
+                st["copying"] = False
+                st["loading_since"] = time.time()
+        return await ctx.open_stage_async(near)
+
+    asyncio.ensure_future(go()).add_done_callback(done)
 
 
 def finish_open():
@@ -465,7 +491,7 @@ def finish_open():
     if home is None or sc.get("browsed"):  # no shots: frame the whole scene, and size speed and clipping to it
         fb = auto_frame(stage)
         if sc.get("browsed"):  # the file's own cameras know where to look, above all indoors
-            st["bookmarks"] = file_cameras(stage, fb["speed"] * 6) + st["bookmarks"]
+            st["bookmarks"] = file_cameras(stage, fb["speed"] * 6, fb["tgt"]) + st["bookmarks"]
             home = st["bookmarks"][0] if st["bookmarks"] else None
             if home:  # shots from inside: move at about walking pace, more only where the place is really large
                 walk = 1.5 / (UsdGeom.GetStageMetersPerUnit(stage) or 1.0)
@@ -502,7 +528,7 @@ def finish_open():
     ctl.broadcast(dict(t="loading", scene=sid, p=0.0, msg="Preparing materials. The first time can take a couple of minutes"))
 
 
-def file_cameras(stage, radius):
+def file_cameras(stage, radius, middle):
     """The file's own cameras as shots, the one it was saved looking through first."""
     bound = (stage.GetRootLayer().customLayerData.get("cameraSettings") or {}).get("boundCamera")
     out = []
@@ -514,6 +540,8 @@ def file_cameras(stage, radius):
             continue  # never placed: a render script moves it, and the origin is usually inside something
         c = UsdGeom.Camera(prim).GetCamera(Usd.TimeCode.EarliestTime())
         eye, fwd = c.frustum.position, c.frustum.ComputeViewDirection()
+        if math.dist(from_stage(list(eye)), middle) > 20 * radius:
+            continue  # lost: it would show nothing
         d = c.focusDistance if 0.02 * radius < c.focusDistance < 2 * radius else 0.5 * radius
         out.append((path != bound, dict(
             name=prim.GetName().replace("_", " "), eye=from_stage(list(eye)), tgt=from_stage(list(eye + fwd * d)),
@@ -715,7 +743,9 @@ def main():
                 handle(*ctl.inbox.get_nowait())
             except Exception as e:  # a bad message must never take the viewer down
                 print("[viewer] message error:", e, flush=True)
-        if st["loading"] and (st.get("load_error") or time.time() - st["loading_since"] > float(CFG.get("load_timeout", 600))):
+        if st.get("copying"):
+            pass  # the old scene is still up; its state says nothing about the new one
+        elif st["loading"] and (st.get("load_error") or time.time() - st["loading_since"] > float(CFG.get("load_timeout", 600))):
             err, bad = st.pop("load_error", None) or "timed out", st["loading"]
             print(f"[viewer] could not open {bad}: {err}", flush=True)
             ctl.broadcast(dict(t="toast", msg=f"Couldn't open {SCENES[bad].get('name', bad)}: {err}", bad=True))
