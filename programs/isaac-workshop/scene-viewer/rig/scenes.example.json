@@ -31,15 +31,59 @@
       "views": "%USERPROFILE%\\mdbeach\\views.json",
       "speed": 1.2,
       "live_swap": {
-        "hide": [
-          "/World/Swash"
-        ],
-        "gloss": {
-          "/World/Moat": [
-            0.3,
-            0.25,
-            0.19
-          ]
+        "water": {
+          "/World/Surf": {
+            "deep": [
+              0.06,
+              0.5,
+              0.46
+            ],
+            "bright": [
+              0.08,
+              0.66,
+              0.62
+            ],
+            "ripple_strength": 1.2
+          },
+          "/World/Sea": {
+            "deep": [
+              0.06,
+              0.5,
+              0.46
+            ],
+            "bright": [
+              0.08,
+              0.66,
+              0.62
+            ],
+            "ripple_strength": 1.2
+          },
+          "/World/Swash": {
+            "sheet": 0.85,
+            "deep": [
+              0.48,
+              0.45,
+              0.37
+            ],
+            "bright": [
+              0.48,
+              0.45,
+              0.37
+            ]
+          },
+          "/World/Moat": {
+            "sheet": 1.0,
+            "deep": [
+              0.48,
+              0.45,
+              0.37
+            ],
+            "bright": [
+              0.48,
+              0.45,
+              0.37
+            ]
+          }
         }
       },
       "settings": {

@@ -26,8 +26,10 @@ built for smooth, low-latency exploration rather than for editing:
   so a pause looks like the final film stills. *Live* and *Path traced* pin either one.
 - **Lighter distant props.** A scene can list heavy props to `thin` (the Christmas trees' needles): far copies use a
   fraction of the needles, shared between trees. That took the Christmas frame from 19.5 to 9.4 ms.
-- **Stand-ins for what real time can't draw.** Water lying millimetres above sand renders black in the real-time
-  renderer. `live_swap` hides it or gives it a plain glossy surface while moving; the path tracer gets the real thing.
+- **Stand-ins for what real time can't draw.** The real-time renderer shows deep water nearly black and thin water over
+  sand fully black. `live_swap.water` lists the water meshes: while moving, each shows a twin with the glossy
+  `rig/live_water.mdl`, tuned to match the film look, with the same foam and ripples. The path tracer gets the real water.
+  Swapping costs under 0.1 s and no extra GPU memory.
 - **Instant reload.** The rig serves one viewer, and normally holds a closed page's seat for 35 s. The page hands it
   back as it leaves, so a reload takes under a second. (After a browser crash, expect the 35 s.)
 - **Minimal video latency.** The client asks Chrome for a zero playout buffer on the WebRTC receiver (the rig is on
@@ -85,6 +87,7 @@ On the rig, once:
 |---|---|
 | `rig/viewer_app.py` | Isaac Sim app: livestream, scene loading with progress, camera, renderer switching, stills |
 | `rig/camera.py` | Fly / orbit / glide camera, pure Python and unit tested (`tests/`) |
+| `rig/live_water.mdl` | Glossy stand-in for refracting sea water in real-time mode |
 | `rig/ctlserver.py` | Standard-library WebSocket + read-only HTTP for stills, on its own thread |
 | `rig/mdview.ps1` | Start / stop / status on Windows |
 | `client/` | Vite + TypeScript client, no framework |
@@ -97,17 +100,13 @@ On the rig, once:
   get a play bar when their entry in `scenes.json` says `"timeline": true`.
 - The viewer shares the GPU. It uses roughly 12 GB at 1080p; a long render beside it slows down.
 
-## Status (December 20)
+## Status (December 19, evening)
 
-Verified on the rig, in Chrome on the rig itself: both scenes at a steady 60 fps in 1080p and 1440p, the path-traced
-refine when the camera stops (8–13 fps while it refines), scene switching, shot glides, stills, and sub-second
-reloads, at about 12 GB of GPU memory.
+Verified in Chrome on the Mac, over Tailscale: both scenes at 60 fps in 1440p with no lost packets, the path-traced refine
+when the camera stops (about 10 to 17 s to finish, 7 to 13 fps while it refines), scene switching, shot glides, tour, orbit,
+*Save view*, stills, and sub-second reloads, at about 12 GB of GPU memory.
 
-Not yet verified:
-
-- **Video on the Mac.** The page connects and the control channel works over the SSH tunnel, but the video waited
-  on the firewall: Windows had added inbound *Block* rules for `python.exe`. They are being changed to Allow, for the
-  Mac's address and the two video ports only.
-- **Beach water while moving.** The real-time renderer draws the beach water darker and hides the thin shoreline
-  water (`live_swap`); both come back when the camera stops.
-- Orbit, tour, *Save view* and gamepad have not been exercised on the rig yet.
+- 4K was only tried on the rig itself, where the video lagged by up to 0.2 s.
+- The live water is a match by eye: shallow water shows less of the sand below it than the path-traced picture.
+- Orbit has no collision check, so a wide swing can pass through scenery.
+- The gamepad has not been tried yet.
