@@ -8,6 +8,70 @@ Where a value is quoted, it was read from the code in `programs/isaac-workshop/b
 `programs/isaac-workshop/christmas-sleigh/` (the file is named). "Verified" means it was rendered and looked at;
 "suggestion" means it has not been tried yet.
 
+## 0. Standard order: polish every element on its own before any scene render
+
+The owner's rule (2026-12-20): **polish each individual element before moving to renders or videos.** Scene stills and films come
+last, after every element has been judged on its own and approved.
+
+1. **Inventory.** List every element of the set and of any new set the film needs (see the list below for the beach).
+2. **Asset cards.** Render each element (or a group of small ones) alone with `card.py`: a grey 18 % studio sweep, a warm key,
+   a cool fill and a strong rim (three distant lights) plus the scene's sky HDR; three angles that frame the whole thing and a
+   macro close-up; 1920x1080, about 96 spp. One contact sheet per group (`sheet.py`), shared as a 1080p JPEG.
+   ```
+   go.bat card.py name=cooler prims=Cooler macro=.5,.5,.85 mf=85
+   go.bat render.py scene=cards\cooler.usda cams=cards\cooler.json out=out\cards\cooler w=1920 h=1080 spp=96
+   ```
+   `macro` is the macro target as a fraction of the box (x, y, z), `mf` the focal length, `md` the distance, `extra` copies
+   prototypes the asset references by path (palm fronds).
+3. **Polish until it holds up at macro distance.** Per element, check and write down:
+   - no gaps, floating parts or intersections (joins overlap 1 to 2 mm);
+   - built the way the real thing is built (a spade's shaft goes into a socket, a crown cap is crimped, a palm frond is a
+     rachis with many separate leaflets);
+   - a believable material: grain or texture at the right scale, wear, edge highlights, colour variation, translucency for
+     thin leaves and ice;
+   - the right size against the 25 cm duck;
+   - nothing repeats (each copy seeded differently).
+4. **Show each batch, collect feedback, fix, show again.** Start with whatever the owner has flagged.
+5. **Only then:** scene test frames, 4K stills, and last the film.
+
+Beach inventory (v6): each duck and its accessories (hats, glasses, leis, snorkel mask, swim rings, surfboard); umbrella(s); deck
+chairs; towels; cooler and contents (bottles, ice pops, snack bag, cracker tray, coconut drink and straw, cup holder); buckets;
+spades; beach ball; sandcastle, flags and moat; palms (trunks, fronds, coconuts, roots, fibre boot); lifeguard tower; surfboards in
+the rack; sign; driftwood; shells, starfish, pebbles, weed and kelp at the tide line; rocks and headlands; sand, dunes and grass;
+the wave, foam, spray and swash; the sky; the lifeguard duck at the tower (cap, shades, whistle lanyard, rescue tube with leash); the volleyball game behind the castle (rope court on stakes, wooden posts with guy ropes, knotted net, panelled ball, four players in two team colours: spiking, setting, diving, waiting); a Reachy Mini robot buried to the neck in a sand mound with shells and a bucket (model from Pollen Robotics' reachy_mini repository, Apache-2.0). Film sets: the workshop (bench, laptops, "out of office" sign), the postcard card, and
+the sunset relight.
+
+## 0b. Simulate first
+
+The owner's rule (2026-12-20): **use as much physics as we can.** Before placing anything by hand, ask whether a simulation can
+put it there. Write down, for every element, whether it is simulated or still staged.
+
+| Element | How it is made now | Status |
+|---|---|---|
+| Wave, barrel, foam, spray, swash | 3D FLIP solver in Warp (`wave.py`), 87.5 fps; foam and spray from the sim's own particles | simulated |
+| Surfer's board | seated on the sim's water surface under its footprint, every frame (`seat()` in `motion.py`, `seat_board` in `build.py`); tilt capped at 36° | simulated, pose staged |
+| Sand stuck to the cooler | 60 000 grains kicked off the beach fly ballistically with gravity, drag and an onshore breeze; a grain that hits the cooler sticks with a probability set by a wetness map (wet base, drip trail under the drain plug, dry above); grains landing on the rim rest; wet grains clump (`snacks.cooler`) | simulated |
+| Berm round the cooler | the 3 mm the cooler was set into the sand is pushed out into a ridge round the base, volume conserved | simulated (analytic) |
+| Grains in the rope handles, on the lid | sampled along the rope, more at the low point; lid grains where a hand opened it | staged by rule |
+| Loose sand grains near close-up cameras | 0.1-0.8 mm lognormal sizes, mineral mix (quartz, feldspar, magnetite, shell, tan), random orientation | staged by rule |
+| Footprints, crumbs at the castle | placed from the ducks' foot positions; crumbs fall just outside each print's rim | staged by rule |
+| Props on the sand (cooler, bucket, spade, ball, shells, towels) | set down by height lookup, sunk a few mm | staged; rigid-body settling is next |
+| Towels, flags, umbrella canopy, chair sling | built shapes | staged; cloth sim is next |
+| Palms and grass in wind | static | staged; wind sway for the film is next |
+| Swim ring and floating duck | sampled on the sim water each frame | simulated |
+| Surf (v6.1) | continuous irregular sea: the paddle is driven by a JONSWAP spectrum (Hs 0.34 m, Tp 3.6 s at the set's scale, 80 components, random phases, Biesel stroke per wave) and swings about its rest place, so there is no net inflow and no flood; sets and lulls come out of the spectrum | simulated |
+| Volume keeping in the FLIP solver | each liquid cell adds a small divergence target from its particle count (crowded cells spread, thin ones gather): FLIP otherwise loses or piles water over a 45 s run | simulated |
+| Footprints washed away | the solver adds up bed shear above a threshold (tau = rho Cf u^2) at every bed cell; a print keeps exp(-work) of its depth; the time the water last covered each cell drives wet-to-dry | simulated |
+| Flags (castle, tower) | cloth by position-based dynamics: stretch, shear and bend links, the cloth's real weight (110 g/m^2), wind pressure on each patch from the wind relative to it, the pole edge held (`windcloth.flag_cloth`) | simulated |
+| Wind | one field for the beach: direction, mean speed and travelling gusts (`windcloth.gust(t, x, y)`), read by flags now; palms, grass, towels, spray and clouds to follow | simulated (shared) |
+| Volleyball net | knotted netting as a cloth sim: strands that do not stretch past 3 % slack, gravity, a steady breeze with a gust, top band and side ropes held | simulated |
+| Volleyball | flight from setter to spiker integrated with gravity, quadratic drag and Magnus lift; the set (time across, lift) is found by shooting until the simulated flight meets the spiker's hitting point | simulated |
+| Sand thrown by the dive | 900 grains on ballistic arcs from the dive point, caught at one instant | simulated |
+| Mound round the buried robot | the angle-of-repose cone (34 degrees) with crumble noise, the equilibrium a slumping heap reaches | simulated (analytic) |
+
+Next to move from staged to simulated: rigid-body settling of all props (PhysX or MuJoCo), cloth for towels and flags, wind for palms
+and grass, kicked-sand particles when ducks walk in the film, sand clinging to wet duck feet near the water.
+
 ## 1. Rules that never change
 
 - **Real scale.** Metres, Z up, `metersPerUnit = 1`. The MicroDuck is a 25 cm robot; its USD comes from the
@@ -45,6 +109,27 @@ Run this on every test frame, cropped to 100 % around each prop and duck:
 6. **Glare and clipping.** Check the histogram; a sun glint is fine, a white patch on sand is not.
 7. **Video only: flicker and popping.** Foam, bubbles and spray must keep their identity from frame to frame
    (seeded by particle id, carried texture coordinates), and the sampling must not change between frames.
+
+### Pitfalls an agent hit on this project (read before editing the scripts)
+
+- **The builders are written as long one-line statement chains** (`a = ...; b = ...; c = ...`). Never append a `# comment` in the middle of
+  such a line: everything after `#` becomes comment and silently stops running. This happened four times in v5/v6 (the open-sea
+  swell, the white-water mesh, the castle crumbs and the palm trunk). Put comments at the very end of the line, then run
+  `python -m py_compile` and a scan for `#` followed by `; name =` on the same line.
+- **Never pin a height or normal from an old simulation** in `layout.json`. The v5 surfer kept v4's `z` and ended 35 cm under the
+  new, taller wave face. Place riders from the frame's own water: `face` in `layout.json` for stills, and `seat()` in `motion.py`
+  for the film, both of which sample the unsmoothed surface under the board.
+- **Don't build water while another job reads `water.usdc`** (`film.py static` copies prims from it and fails).
+- **`render.py` calls `put()` before every capture**, which resets every setting in `cfg`. Per-view settings must go into `cfg`
+  (the `iso` key does).
+- **References in the set must be absolute when cards copy prims.** `card.py` writes `cards/<name>.usda`; a `./reachy.usda`
+  reference then resolves under `cards/` and the robot silently vanishes (the pass-1 Reachy card showed an empty mound).
+- **A hash built from `sin()` breaks into blocks in float32 MDL** at large inputs. Use an arithmetic hash (`frac(p * .1031)` ...).
+  Iso-lines of value noise also follow its lattice: draw cracks from angle and length, not from a noise threshold.
+- **Position-based cloth with Jacobi updates must be relaxed** (scale each correction by 0.3-0.4 where a knot has several links),
+  or it explodes to NaN in a few steps and the net or flag vanishes.
+- **Asset paths in copied USD**: built-in MDL modules (`OmniPBR.mdl`) are found on the search path. Only rewrite relative paths that
+  exist as files.
 
 ## 3. Renderer settings (Isaac Sim 6.0.1 RTX path tracer)
 
@@ -229,3 +314,25 @@ OptiX blend factor, Omniverse's exposure scale, and RTX's handling of overlappin
 8. Film: `go.bat motion.py`, then `go.bat gofilm.py out=out\film4k w=3840 h=2160 spp=256 n=4` (detached), then
    `cut.py` (motion blur, sound, x264 CRF 14 master) and the export script for LinkedIn, 4K HEVC and 1080p.
 9. Push code and notes to `microduck-lab` (no media) and everything to the private repo.
+
+## Added Dec 20: cards, screws, loops
+
+These notes describe the v6 scripts, which are not in this repo yet; the ideas carry over to any scene.
+
+- **Card exposure.** card.py now lights assets at `light=.42 dome=130`. The first cards used about twice that, which washed out wood and shell colours. Judge colour only on cards made after this.
+- **Macro aiming.** `mprim=<part name>` points the macro camera at the centre of a named part (neck, binos, valve). `turn=` rotates cameras and lamps together, so any side of the asset can face the key light.
+- **Duck shells and screws.** duckfix.py rebuilds normals with a 32 degree crease, then finds empty screw holes by geometry (small full cylinders seen from inside, 0.8 to 1.4 mm radius), keeps the ones a driver could reach, and sets an M2 button-head hex screw in each: 150 on the current model.
+- **A sea that loops.** wave.py `loop=36` uses only wave components that fit whole cycles into 36 s. After a 12 s spin-up the forcing repeats, and loopmix.py fades the last 2 s into the first. Footprint erosion does not repeat, so prints reset at the seam.
+- **Check sea level honestly.** The offshore mean in prev.py swings by about 10 cm because the sampled strip is shorter than the waves. Compare averages over 9 s or longer, and the printed water volume. Surf v3 fell about 4.6 cm between its first and last 9 s. Surf v4 (`dens=.2`) held: 9 s means between -0.3 and +1.0 cm, water volume 79.2 to 80.0 m3.
+- **Sunset.** Keep SKYI near 520 with sky6; at 1250 the clouds clip to white. Rays need noise at several widths, or they look like a printed fan.
+- **Footprints that the waves wash away.** wave.py adds up bed shear per cell; swash.py turns a run into tex/swash.npz; build.py gives each print its depth times exp(-wash since it was made). The still uses a different wave run for its water than for the wash history, so they agree in kind, not wave for wave.
+- **Headbands and straps.** wear.py hug() casts rays at the shell and takes the convex hull per height, then forbids the band from shrinking downwards. A fitted oval left a gap all round.
+- **Place tilted parts by their lowest vertex, not their bounding box.** Boxes of rotated links are too big, which left the diver and several card ducks hovering 1 to 4 cm.
+- **Ice.** As a scattering volume, small cubes ran out of light bounces and came out grey. A white coated surface reads as frosted ice.
+- **Disk.** A full 45 s wave run saves 40 to 80 GB. Use lite=1 for playblasts and wash history. wave.py checks free space first.
+- **Towelling.** A cell texture reads as leather. props.py towel() stands about 60,000 instanced yarn loops on a thin weave, leaves a flat hem, and ties the fringe in five-cord tassels of even width. Tapered strands read as spikes.
+- **Starfish.** Build the body as a height field: a smooth union of five tapered, round-tipped arms. Sink the spines a quarter of the way down so they grow out of the skin.
+- **Sand ripples need mesh.** Ripples are 6 cm long. Where the grid grew past about 1 cm they blurred, so the 3.2 mm grid now runs under the volleyball court too.
+- **Trampled sand.** build.py _trample() stamps about 6,000 prints over the volleyball court in random order and headings; each new print wipes out 85 % of what it lands on, and older ones are shallower. One flat noise never looks played on.
+- **Washed prints lose their edges, not only depth.** foot_(w=) widens the walls and lowers the rim as the swash works on a print.
+- **Worn edges and labels.** duckfix.py traces the outward creases of the dark parts and lays 0.2 mm lines on them, broken up by noise. Labels must be triangles: the hat fitting reads every mesh on the head as triangles.
