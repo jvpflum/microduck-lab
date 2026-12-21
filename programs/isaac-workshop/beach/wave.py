@@ -253,8 +253,12 @@ def surface(f, t):
     if MC is None: MC = wp.MarchingCubes(mx + 1, my + 1, mz + 1, device=D)
     MC.surface(E, 0.); VV = wp.zeros(len(MC.verts), dtype=wp.vec3, device=D); wp.launch(meshvel, len(VV), [MC.verts, U, V, W, VV, float(sx0), R_, RY, nx, ny, nz], device=D)
     v = MC.verts.numpy(); v = np.c_[X0 + (v[:, 0] / R_ + sx0) * dx, v[:, 1] / RY * dx - shore.WY / 2, Z0 + v[:, 2] / R_ * dx].astype(np.float32); F_ = MC.indices.numpy().reshape(-1, 3)
-    n = min(int(CN.numpy()[0]), MD); dl = DL.numpy()[:n]; ok = dl[:, 0] > 0; dp = DP.numpy()[:n][ok] if n else np.zeros((0, 3), np.float32); wp.launch(phiat, MD, [DP, PHI, PH, nx, ny, nz], device=D); ph = PH.numpy()[:n][ok]
+    n = min(int(CN.numpy()[0]), MD); dl = DL[:n].numpy(); ok = dl[:, 0] > 0; dp = DP[:n].numpy()[ok] if n else np.zeros((0, 3), np.float32); wp.launch(phiat, MD, [DP, PHI, PH, nx, ny, nz], device=D); ph = PH[:n].numpy()[ok]
     dp = np.c_[X0 + dp[:, 0] * dx, dp[:, 1] * dx - shore.WY / 2, Z0 + dp[:, 2] * dx].astype(np.float32)
+    if 'film' in a:   # for a film: every frame is kept, so the numbers are packed (0.25 mm steps), and each drop keeps the number of its slot, so it can be followed from frame to frame
+        pk = lambda p: np.round((p - (-4., 0., 0.)) / 4e-4).clip(-32767, 32767).astype(np.int16); tmp = os.path.join(out, 'f_%04d.tmp' % f)
+        with open(tmp, 'wb') as fh: np.savez(fh, t=t, v=pk(v), f=F_, vel=VV.numpy().astype(np.float16), wp=pk(dp), wl=dl[ok].astype(np.float16), wphi=ph.astype(np.float16), wv=DQ[:n].numpy()[ok].astype(np.float16), wid=np.nonzero(ok)[0].astype(np.int32), dx=dx)
+        os.replace(tmp, os.path.join(out, 'f_%04d.npz' % f)); return len(v), len(dp)
     np.savez(os.path.join(out, 'f_%04d.npz' % f), t=t, v=v, f=F_, vel=VV.numpy().astype(np.float16), wp=dp, wl=dl[ok].astype(np.float16), wphi=ph.astype(np.float16), wv=DQ.numpy()[:n][ok].astype(np.float16), dx=dx)
     return len(v), len(dp)
 @wp.kernel

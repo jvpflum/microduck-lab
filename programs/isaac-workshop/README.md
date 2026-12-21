@@ -1,5 +1,7 @@
 # Isaac workshop: barefoot walking and visual navigation
 
+> **Look guide:** how these scenes get their look (renderer, light, materials, water, review checklist, Blender translation) is in [LOOK_GUIDE.md](LOOK_GUIDE.md).
+
 This is the active MicroDuck research program: a barefoot robot in a customized
 inventor's attic, using Isaac Lab, Isaac Sim/Omniverse RTX and Newton. The goal is
 reliable walking, turning, recovery and camera-conditioned navigation through

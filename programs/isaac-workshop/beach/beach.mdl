@@ -10,25 +10,32 @@ import ::tex::*;
 // coordinates has been carried along by the simulated flow, so the lace is drawn out the way the water moved. "silt" is stirred-up sand.
 export material SeaWater(
     uniform texture_2d lace = texture_2d(), uniform texture_2d ripple = texture_2d(), uniform texture_2d bubble = texture_2d(), uniform texture_2d bubble_nor = texture_2d(), uniform texture_2d still = texture_2d(),
-    uniform color absorb = color(2.2, .36, .17), uniform color scatter = color(.20, .42, .44), uniform color glow = color(.10, .42, .42), uniform color silt_col = color(.62, .58, .46), uniform float milk = .02, uniform float ripple_strength = .72, uniform float lace_tile = 1.10, uniform float ripple_tile = .80)
+    uniform color absorb = color(2.2, .36, .17), uniform color scatter = color(.20, .42, .44), uniform color glow = color(.10, .42, .42), uniform color silt_col = color(.62, .58, .46), uniform float milk = .02, uniform float ripple_strength = .72, uniform float lace_tile = 1.10, uniform float ripple_tile = .80, uniform float time = 0.0, uniform float face_foam = 0.0)
 = let {
-    float f = scene::data_lookup_float("foam", 0.0);
+    float3 po = state::transform_point(state::coordinate_internal, state::coordinate_object, state::position());
+    float face = face_foam * math::smoothstep(.05, .20, po.z) * (1.0 - math::smoothstep(.55, .75, po.z));   // v5: old foam from the last wave, drawn up the face of this one in streaks
+    float far = math::smoothstep(-25.0, -400.0, po.x);   // v5: far off, the ripples are smaller than a pixel; a rougher surface stands in for them and spreads the sun into glitter
+    float f = math::max(scene::data_lookup_float("foam", 0.0), face);
     float silt = scene::data_lookup_float("silt", 0.0);
     float calm = scene::data_lookup_float("calm", 0.0);
     float3 uv = state::texture_coordinate(0);
     float3 fl = scene::data_lookup_float3("flow", uv);
     float2 p = float2(fl.x, fl.y) / lace_tile;
-    float l = .80 * tex::lookup_float(lace, p) + .20 * tex::lookup_float(lace, float2(p.y * 3.1 + .37, p.x * 3.1));
+    float3 f2 = scene::data_lookup_float3("flow2", float3(0.0, 0.0, 0.0));   // in a film two sets of carried coordinates take turns, so that neither is drawn out for ever; z is the share of the second
+    float2 p2 = float2(f2.x, f2.y) / lace_tile + float2(.43, .71);
+    float la = .80 * tex::lookup_float(lace, p) + .20 * tex::lookup_float(lace, float2(p.y * 3.1 + .37, p.x * 3.1));
+    float lb = .80 * tex::lookup_float(lace, p2) + .20 * tex::lookup_float(lace, float2(p2.y * 3.1 + .37, p2.x * 3.1));
+    float l = math::saturate(.5 + ((1.0 - f2.z) * (la - .5) + f2.z * (lb - .5)) / math::sqrt((1.0 - f2.z) * (1.0 - f2.z) + f2.z * f2.z));
     float w = math::smoothstep(1.0 - f - .16, 1.0 - f + .12, l) * math::smoothstep(.01, .08, f);
     float thick = math::smoothstep(1.0 - f - .02, 1.0 - f + .55, l);
     float3 r1 = tex::lookup_float3(ripple, float2(uv.x * .42, uv.y) / ripple_tile) * 2.0 - 1.0;
     float3 r2 = tex::lookup_float3(ripple, float2(uv.x * .62 + uv.y * .21 + .3, uv.y * .83 - uv.x * .12) / (ripple_tile * .61)) * 2.0 - 1.0;
     float rs = ripple_strength * (1.0 - calm);
-    float3 q1 = tex::lookup_float3(still, float2(uv.x, uv.y) / .36) * 2.0 - 1.0;
-    float3 q2 = tex::lookup_float3(still, float2(uv.x * .80 - uv.y * .60 + .4, uv.x * .60 + uv.y * .80) / .23) * 2.0 - 1.0;
-    float qs = .083 * calm;
+    float3 q1 = tex::lookup_float3(still, float2(uv.x + .035 * time, uv.y + .012 * time) / .36) * 2.0 - 1.0;
+    float3 q2 = tex::lookup_float3(still, float2(uv.x * .80 - uv.y * .60 + .4, uv.x * .60 + uv.y * .80 + .040 * time) / .23) * 2.0 - 1.0;
+    float qs = .19 * calm;
     float3 n = math::normalize(state::normal() + (rs * (.62 * r1.x + .38 * r2.x) + qs * (.7 * q1.x + .5 * q2.x)) * state::texture_tangent_u(0) + (rs * (.62 * r1.y + .38 * r2.y) + qs * (.7 * q1.y + .5 * q2.y)) * state::texture_tangent_v(0));
-    float alpha = .0008 + .020 * calm * calm;
+    float alpha = .0008 + .020 * calm * calm + .010 * far;
     float3 b = tex::lookup_float3(bubble_nor, float2(fl.x, fl.y) / .12) * 2.0 - 1.0;
     float3 nf = math::normalize(state::normal() + .55 * (b.x * state::texture_tangent_u(0) + b.y * state::texture_tangent_v(0)));
     float bb = tex::lookup_float(bubble, float2(fl.x, fl.y) / .12);
@@ -41,9 +48,13 @@ export material SeaWater(
     volume: material_volume(scattering: df::anisotropic_vdf(directional_bias: .55), absorption_coefficient: absorb, scattering_coefficient: scatter));
 
 // Sand, and with other textures rock. "wet" darkens it and adds a film of water; "sun" is the sunlight that reaches it through the waves times the local tone.
+// v5: "coarse" (0..1, from the mesh) blends in the coarser, darker grains that wind sorts into ripple troughs. "glint" marks flat, glassy grains
+// (xy = how the facet is tilted): each gets a sharp mirror lobe, so single grains sparkle in the low sun. Rock leaves glint_weight at 0.
 export material Sand(
-    uniform texture_2d dif = texture_2d(), uniform texture_2d nor = texture_2d(), uniform texture_2d holes = texture_2d(), uniform texture_2d still = texture_2d(), uniform float hole_weight = 1.0, uniform float tile = .40, uniform float bump = 1.0, uniform color wet_tint = color(.90, .97, 1.06))
+    uniform texture_2d dif = texture_2d(), uniform texture_2d nor = texture_2d(), uniform texture_2d holes = texture_2d(), uniform texture_2d still = texture_2d(), uniform float hole_weight = 1.0, uniform float tile = .40, uniform float bump = 1.0, uniform color wet_tint = color(.90, .97, 1.06), uniform float time = 0.0,
+    uniform texture_2d coarse_dif = texture_2d(), uniform texture_2d coarse_nor = texture_2d(), uniform texture_2d glint = texture_2d(), uniform texture_2d coarse_glint = texture_2d(), uniform float glint_weight = 0.0, uniform float glint_rough = .05, uniform float dry_lift = 1.0)
 = let {
+    float co = glint_weight > 0.0 ? math::saturate(scene::data_lookup_float("coarse", 0.0)) : 0.0;
     float wet = scene::data_lookup_float("wet", 0.0);
     float gloss = scene::data_lookup_float("gloss", -2.0);
     float pud = scene::data_lookup_float("pud", 0.0);
@@ -51,28 +62,35 @@ export material Sand(
     float3 uv = state::texture_coordinate(0);
     float2 p = float2(uv.x, uv.y) / tile;
     float2 q = float2(uv.x * .83 - uv.y * .56, uv.x * .56 + uv.y * .83) / (tile * 2.7);
-    color c = tex::lookup_color(dif, p) * (.72 + .28 * math::luminance(tex::lookup_color(dif, q)) / .31);
+    float2 pc = float2(uv.x * .80 + uv.y * .60, uv.y * .80 - uv.x * .60) / (tile * 1.0) + float2(.37, .11);
+    color c0 = co > .01 ? math::lerp(tex::lookup_color(dif, p), tex::lookup_color(coarse_dif, pc), co) : tex::lookup_color(dif, p);
+    color c = c0 * (.72 + .28 * math::luminance(tex::lookup_color(dif, q)) / .31) * math::lerp(dry_lift, 1.0, math::smoothstep(0.0, .4, wet));
     color dark = math::pow(c, color(1.35)) * wet_tint * .60;
     float3 ho = tex::lookup_float3(holes, float2(uv.x, uv.y) / .50);
     float hz = hole_weight * math::smoothstep(.30, .50, wet) * (1.0 - pud);
     color k = math::lerp(c, dark, math::smoothstep(0.0, .75, wet)) * sun * (1.0 - .72 * hz * ho.x);
-    float3 r = tex::lookup_float3(nor, p) * 2.0 - 1.0;
+    float3 r = (co > .01 ? math::lerp(tex::lookup_float3(nor, p), tex::lookup_float3(coarse_nor, pc), co) : tex::lookup_float3(nor, p)) * 2.0 - 1.0;
+    float3 gg = glint_weight > 0.0 ? math::lerp(tex::lookup_float3(glint, p), tex::lookup_float3(coarse_glint, pc), co) : float3(.5, .5, 0.0);
+    float gw = glint_weight * gg.z * (1.0 - math::smoothstep(.2, .7, wet));
     float film = gloss < -1.5 ? math::smoothstep(.55, .98, wet) : math::saturate(gloss);   // rock has no gloss of its own
-    float cover = gloss < -1.5 ? 1.0 : (gloss < 0.0 ? math::saturate(1.0 + gloss) * .10 : math::lerp(.10, 1.0, math::smoothstep(.45, 1.0, film)));
+    float cover = gloss < -1.5 ? 1.0 : (gloss < 0.0 ? math::saturate(1.0 + gloss) * .10 : math::lerp(.08, 1.0, math::smoothstep(.55, 1.0, film + .34 * (math::average(color(tex::lookup_float3(nor, float2(uv.x, uv.y) / 1.37))) - .60) * (1.0 - pud))));
     float3 tu = state::texture_tangent_u(0);
     float3 tv = state::texture_tangent_v(0);
-    float3 q1 = tex::lookup_float3(still, float2(uv.x, uv.y) / .36) * 2.0 - 1.0;
+    float3 q1 = tex::lookup_float3(still, float2(uv.x + .035 * time, uv.y + .012 * time) / .36) * 2.0 - 1.0;
+    float3 q2 = tex::lookup_float3(still, float2(uv.x * .80 - uv.y * .60 + .4, uv.x * .60 + uv.y * .80 + .030 * time) / .13) * 2.0 - 1.0;
     float3 hv = hz * 2.2 * ((ho.y - .5) * tu + (ho.z - .5) * tv);
     float3 n = math::normalize(state::normal() + bump * (1.0 - .65 * wet) * (r.x * tu + r.y * tv) + hv);
-    float3 nf = math::normalize(state::normal() + .12 * bump * (1.0 - film) * (r.x * tu + r.y * tv) + .5 * hv * (1.0 - .6 * film) + (gloss < -1.5 ? 0.0 : .075 * film) * (q1.x * tu + q1.y * tv));
-    float rough = math::lerp(math::lerp(.50, .10, math::pow(film, .8)), .06, pud);
+    float3 nf = math::normalize(state::normal() + .26 * bump * (1.0 - film) * (r.x * tu + r.y * tv) + .5 * hv * (1.0 - .6 * film) + (gloss < -1.5 ? 0.0 : .12 * film + .16 * pud) * (q1.x * tu + q1.y * tv) + (gloss < -1.5 ? 0.0 : .10 * film + .10 * pud) * (q2.x * tu + q2.y * tv));
+    float rough = math::lerp(math::lerp(.50, .10, math::pow(film, .8)), .035, pud);
     bsdf body = df::diffuse_reflection_bsdf(tint: k, roughness: .6);
+    float3 ng = math::normalize(n + 1.6 * ((gg.x - .5) * tu + (gg.y - .5) * tv));
+    bsdf grainy = df::weighted_layer(weight: gw, layer: df::microfacet_ggx_smith_bsdf(roughness_u: glint_rough * glint_rough, tint: color(1.0), mode: df::scatter_reflect), base: df::weighted_layer(weight: 1.0, layer: body, normal: n), normal: ng);
 } in material(
     surface: material_surface(scattering: df::fresnel_layer(ior: 1.33, weight: math::smoothstep(.10, .85, wet) * cover, layer: df::microfacet_ggx_smith_bsdf(roughness_u: rough * rough, tint: color(1.0), mode: df::scatter_reflect),
-        base: df::weighted_layer(weight: 1.0, layer: body, normal: n), normal: nf)));
+        base: grainy, normal: nf)));
 
 // Sand packed with wet hands. It is dark and a little glossy up to the height the water has crept to, and dries out above. Projected along the three axes.
-export material Castle(uniform texture_2d dif = texture_2d(), uniform texture_2d nor = texture_2d(), uniform float foot = 0.0, uniform float tide = .06, uniform float tile = .40, uniform float bump = 1.25)
+export material Castle(uniform texture_2d dif = texture_2d(), uniform texture_2d nor = texture_2d(), uniform float foot = 0.0, uniform float tide = .06, uniform float tile = .40, uniform float bump = 1.25, uniform texture_2d glint = texture_2d(), uniform float glint_weight = 0.0)
 = let {
     float3 p = state::transform_point(state::coordinate_internal, state::coordinate_world, state::position());
     float3 N = math::normalize(state::transform_normal(state::coordinate_internal, state::coordinate_world, state::normal()));
@@ -86,15 +104,71 @@ export material Castle(uniform texture_2d dif = texture_2d(), uniform texture_2d
     float3 n = math::normalize(state::transform_normal(state::coordinate_world, state::coordinate_internal, N + bump * (1.0 - .35 * wet) * (w.x * float3(0.0, rx.x, rx.y) + w.y * float3(ry.x, 0.0, ry.y) + w.z * float3(rz.x, rz.y, 0.0))));
     color k = math::lerp(c * color(1.0, .98, .95), math::pow(c, color(1.35)) * color(.90, .97, 1.06) * .56, wet);
     float rough = math::lerp(.60, .44, wet);
+    float3 gx = tex::lookup_float3(glint, px); float3 gy = tex::lookup_float3(glint, py); float3 gz = tex::lookup_float3(glint, pz); float3 g = w.x * gx + w.y * gy + w.z * gz;
+    float3 ng = math::normalize(n + 1.6 * (g.x - .5) * state::texture_tangent_u(0) + 1.6 * (g.y - .5) * state::texture_tangent_v(0));
+    bsdf body = df::weighted_layer(weight: glint_weight * g.z * (1.0 - wet), layer: df::microfacet_ggx_smith_bsdf(roughness_u: .0025, tint: color(1.0), mode: df::scatter_reflect), base: df::diffuse_reflection_bsdf(tint: k, roughness: .6), normal: ng);
 } in material(surface: material_surface(scattering: df::fresnel_layer(ior: 1.33, weight: .55 * wet, layer: df::microfacet_ggx_smith_bsdf(roughness_u: rough * rough, tint: color(1.0), mode: df::scatter_reflect),
-        base: df::diffuse_reflection_bsdf(tint: k, roughness: .6), normal: n)));
+        base: body, normal: n)));
 
-// Whipped foam that stands up from the water: bright, and it lets light through where it is thin.
-export material Whip(uniform texture_2d bubble = texture_2d(), uniform texture_2d bubble_nor = texture_2d(), uniform float tile = .10)
+// Whipped foam that stands up from the water. "dens" says how much foam is behind each spot: where there is little, the sheet is torn into
+// strands and bubbles with holes between them, and what is left lets more light through. Where there is a lot it is bright and closed.
+export material Whip(uniform texture_2d bubble = texture_2d(), uniform texture_2d bubble_nor = texture_2d(), uniform texture_2d torn = texture_2d(), uniform float tile = .10, uniform float torn_tile = .22)
 = let {
     float3 uv = state::texture_coordinate(0);
-    float3 b = tex::lookup_float3(bubble_nor, float2(uv.x, uv.y) / tile) * 2.0 - 1.0;
-    float3 n = math::normalize(state::normal() + .6 * (b.x * state::texture_tangent_u(0) + b.y * state::texture_tangent_v(0)));
-    float bb = tex::lookup_float(bubble, float2(uv.x, uv.y) / tile);
+    float d = scene::data_lookup_float("dens", 1.0);
+    float3 u2 = scene::data_lookup_float3("flow2", float3(0.0, 0.0, 0.0));   // see SeaWater
+    float lw = math::sqrt((1.0 - u2.z) * (1.0 - u2.z) + u2.z * u2.z);
+    float la = .72 * tex::lookup_float(torn, float2(uv.x, uv.y) / torn_tile) + .28 * tex::lookup_float(torn, float2(uv.y * 2.3 + .31, uv.x * 2.3) / torn_tile);
+    float lb = .72 * tex::lookup_float(torn, float2(u2.x, u2.y) / torn_tile) + .28 * tex::lookup_float(torn, float2(u2.y * 2.3 + .31, u2.x * 2.3) / torn_tile);
+    float l = math::saturate(.5 + ((1.0 - u2.z) * (la - .5) + u2.z * (lb - .5)) / lw);
+    float c = math::saturate(.16 + .95 * d);
+    float op = math::smoothstep(.86 - c, 1.02 - c, l - .08);
+    float body = math::smoothstep(.45, 1.0, d);
+    float3 b = math::lerp(tex::lookup_float3(bubble_nor, float2(uv.x, uv.y) / tile), tex::lookup_float3(bubble_nor, float2(u2.x, u2.y) / tile), u2.z) * 2.0 - 1.0;
+    float3 n = math::normalize(state::normal() + (.6 * b.x + .0) * state::texture_tangent_u(0) + .6 * b.y * state::texture_tangent_v(0));
+    float bb = math::lerp(tex::lookup_float(bubble, float2(uv.x, uv.y) / tile), tex::lookup_float(bubble, float2(u2.x, u2.y) / tile), u2.z);
 } in material(thin_walled: true,
-    surface: material_surface(scattering: df::weighted_layer(weight: .62, layer: df::diffuse_reflection_bsdf(tint: color(.95, .965, .97) * (.35 + .65 * bb), roughness: .3), base: df::diffuse_transmission_bsdf(tint: color(.90, .96, .96)), normal: n)));
+    surface: material_surface(scattering: df::weighted_layer(weight: math::lerp(.40, .66, body), layer: df::diffuse_reflection_bsdf(tint: color(.95, .965, .97) * (.35 + .65 * bb), roughness: .3), base: df::diffuse_transmission_bsdf(tint: math::lerp(color(.80, .93, .93), color(.90, .96, .96), body)), normal: n)),
+    geometry: material_geometry(cutout_opacity: op));
+
+// v5 ice pop: frozen juice is a milky, coloured volume under a frosted skin. The surface is a rough dielectric with a dusting of
+// frost (white, diffuse) that thins where the pop has started to melt ("melt", 0..1, makes it glossy and clearer).
+export material IcePop(uniform color absorb = color(20.0, 300.0, 260.0), uniform color scatter = color(900.0, 700.0, 700.0), uniform float frost = .30, uniform float melt = 0.0, uniform texture_2d nor = texture_2d(), uniform float tile = .012)
+= let {
+    float3 p = state::transform_point(state::coordinate_internal, state::coordinate_object, state::position());
+    float3 N = state::normal();
+    float3 w0 = math::pow(math::abs(N), float3(4.0)); float3 w = w0 / (w0.x + w0.y + w0.z);
+    float3 r = w.x * (tex::lookup_float3(nor, float2(p.y, p.z) / tile) * 2.0 - 1.0) + w.y * (tex::lookup_float3(nor, float2(p.x, p.z) / tile) * 2.0 - 1.0) + w.z * (tex::lookup_float3(nor, float2(p.x, p.y) / tile) * 2.0 - 1.0);
+    float3 n = math::normalize(N + (.55 * (1.0 - melt)) * (r.x * state::texture_tangent_u(0) + r.y * state::texture_tangent_v(0)) + .3 * (1.0 - melt) * float3(r.x, r.y, 0.0));
+    float fr = frost * (1.0 - .8 * melt);
+    bsdf skin = df::microfacet_ggx_smith_bsdf(roughness_u: math::lerp(.10, .012, melt), tint: color(1.0), mode: df::scatter_reflect_transmit);
+} in material(
+    ior: color(1.31),
+    surface: material_surface(scattering: df::weighted_layer(weight: fr, layer: df::diffuse_reflection_bsdf(tint: color(.93, .95, .97), roughness: .5), base: skin, normal: n)),
+    volume: material_volume(scattering: df::anisotropic_vdf(directional_bias: .3), absorption_coefficient: absorb, scattering_coefficient: scatter));
+
+// v5 bottle glass: a thin wall of soda-lime glass with a little iron in it, so it is faintly green where light crosses a lot of it.
+export material BottleGlass(uniform color absorb = color(3.0, .9, 2.4), uniform float rough = .0)
+= material(ior: color(1.52), surface: material_surface(scattering: df::microfacet_ggx_smith_bsdf(roughness_u: rough, tint: color(1.0), mode: df::scatter_reflect_transmit)),
+    volume: material_volume(absorption_coefficient: absorb));
+
+// v5 soda: clear, coloured liquid, a little sparkling (fizz is geometry)
+export material Soda(uniform color absorb = color(5.0, 60.0, 90.0))
+= material(ior: color(1.345), surface: material_surface(scattering: df::specular_bsdf(tint: color(1.0), mode: df::scatter_reflect_transmit)),
+    volume: material_volume(absorption_coefficient: absorb));
+
+// v5 white water: broken water is air and water mixed, so it is a volume that scatters light, not a white skin. The outer shell is
+// thin (light goes some centimetres in, so the edges are see-through and bubbly), the core inside it is dense and bright. The
+// surface itself only adds a faint bubbly sheen and, where "dens" is low, lets light straight through.
+export material WhiteWater(uniform color scatter = color(140.0), uniform color absorb = color(.9, .12, .10), uniform texture_2d bubble = texture_2d(), uniform texture_2d bubble_nor = texture_2d(), uniform float tile = .10, uniform float skin = .10)
+= let {
+    float3 uv = state::texture_coordinate(0);
+    float d = scene::data_lookup_float("dens", 1.0);
+    float3 u2 = scene::data_lookup_float3("flow2", float3(0.0, 0.0, 0.0));
+    float3 b = math::lerp(tex::lookup_float3(bubble_nor, float2(uv.x, uv.y) / tile), tex::lookup_float3(bubble_nor, float2(u2.x, u2.y) / tile), u2.z) * 2.0 - 1.0;
+    float bb = math::lerp(tex::lookup_float(bubble, float2(uv.x, uv.y) / tile), tex::lookup_float(bubble, float2(u2.x, u2.y) / tile), u2.z);
+    float3 n = math::normalize(state::normal() + .5 * b.x * state::texture_tangent_u(0) + .5 * b.y * state::texture_tangent_v(0));
+} in material(ior: color(1.0),
+    surface: material_surface(scattering: df::weighted_layer(weight: skin * math::smoothstep(.2, .9, d) * (.4 + .6 * bb), layer: df::diffuse_reflection_bsdf(tint: color(.96, .97, .98), roughness: .3),
+        base: df::specular_bsdf(tint: color(1.0), mode: df::scatter_transmit), normal: n)),
+    volume: material_volume(scattering: df::anisotropic_vdf(directional_bias: .45), absorption_coefficient: absorb, scattering_coefficient: scatter));

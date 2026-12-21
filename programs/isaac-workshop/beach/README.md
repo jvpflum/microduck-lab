@@ -141,3 +141,26 @@ White water follows Ihmsen et al., *Unified spray, foam and air bubbles for part
 The paddle follows Goring (1978). The open sea follows Tessendorf, *Simulating Ocean Water*. The surface
 comes from Zhu and Bridson, *Animating Sand as a Fluid* (2005). Several USD builders started in the
 [Christmas sleigh run](../christmas-sleigh/README.md).
+
+## v4 and v5: film, snacks and the look rework
+
+**How the look is made, with every value an agent needs to repeat it in Omniverse or Blender, is in [../LOOK_GUIDE.md](../LOOK_GUIDE.md).**
+
+| Step | File | Output |
+|---|---|---|
+| Grain textures at true scale (0.1 to 0.4 mm grains, glints, coarse ripple troughs) | `textures5.py` | `tex/sand5*`, `tex/castle5*` |
+| Bottle labels and ice-pop wrappers | `textures5b.py` (uses `textures3.py`) | `tex/label_*`, `tex/pop_wrap*` |
+| Cooler, bottles, ice pops, snacks | `snacks.py` | part of `set.usdc` |
+| Film: per-frame water, ducks and camera | `film.py pre`, `film.py static still=<sim frame>`, `motion.py`, `film.py water` | `film/` |
+| Render the film, resumable, yields to games | `filmrender.py`, driven by `gofilm.py` | `out/<film>/` |
+| Motion blur, surf sound, x264 | `cut.py` | the master |
+
+- `run.bat.example` shows the environment the scripts expect, including the sand bar chosen for v5
+  (`BARX=-2.4`, `BAR=.24`, `BARV=.08`, tongues at y = -9.3, 1.8 and 7.5 m). With it the wave plunges into a barrel
+  over the tongues and spills between them, peeling along the shore at about 4 m/s.
+- v5 changes: one-piece spade and bucket handles; a trowelled sandcastle with carved windows, arrow slits, a stair round the keep,
+  square merlons, crumbs and broken bits; grain-scale sand with glints and crumbly print rims; white water as two scattering
+  volumes (see-through edges, dense core) with wind-feathered spray; foam streaks on the wave face; swell sets offshore;
+  glass bottles with liquid, labels, caps and dew; ice pops with bites, drips and wrappers; a bent coconut straw that is checked
+  to clear the head by at least 1 mm.
+- The new MDL materials `IcePop`, `BottleGlass`, `Soda` and `WhiteWater` are in `beach.mdl`.

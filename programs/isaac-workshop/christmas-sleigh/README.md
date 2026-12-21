@@ -1,5 +1,7 @@
 # Christmas sleigh run
 
+> **Look guide:** how these scenes get their look (renderer, light, materials, water, review checklist, Blender translation) is in [LOOK_GUIDE.md](../LOOK_GUIDE.md).
+
 A path-traced Omniverse scene: five MicroDucks in harness pull a sixth one, dressed as
 Santa, on a sleigh full of presents through a snowy forest. It is a holiday video card,
 **not** a locomotion result. It sits next to the [Halloween seasonal work](../SEASONAL_THEMES.md)
