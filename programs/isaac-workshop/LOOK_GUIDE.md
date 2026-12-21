@@ -390,3 +390,32 @@ These notes describe the v6 scripts, which are not in this repo yet; the ideas c
 - **Prints that form and wash away.** `washsim.py` drives two webbed-foot colliders with a recorded walk through a tray of sand grains, then starts a second run from those grains with a sheet of water on top that soaks and flattens them. `washmesh.py` lays the result on the beach, `washduck.py` puts the walker on its own prints.
 - **Ball into the net.** `netsim.py ball=1`: the ball and the cords push each other inside the cloth solver's step. A 1.1 g ball at 2.6 m/s moves the cords 12 mm.
 - **On Windows, ending a scheduled task does not end its Python.** Find it by command line and stop it by process number, or it keeps the GPU busy.
+
+## Added Dec 21: natural sunset light, water over prints, mist, dives, searching for rallies
+
+### Light: keep the sunset loud without turning the sand red
+- With the sun near the horizon, flat sand is lit mostly by the **sky**, not the sun. A sky painted pink all the way up turns sand red and shadows purple.
+- Measure it before rendering: sum the sky's light on an upward surface and compare green to red. The bad sky gave 0.28, the good one 0.81. A quick script beats guessing from renders.
+- Paint three zones. Round the sun: gold, coral, pink, as loud as you like. Overhead, where no camera looks: evening blue. Away from the sun: peach and rose on the horizon, rising to pale blue, about as bright as the lit ground. Dark violet behind sunlit dunes looks wrong.
+- Sun lamp at 7 degrees: (1, .74, .50). (1, .58, .34) was too orange.
+- Put light, and any fix to a prop, in a layer that the **main scene** loads. A fix kept in a side layer only shows in the shot that names it. Check every renderer that builds its own layer list.
+
+### Water that runs over footprints (`swashsim.py`, `swashmesh.py`)
+- Grain or 2 cm water solvers make a thick, jelly-like edge at this size. Use the shallow-water equations on the real beach height at 3 mm: HLL fluxes, hydrostatic reconstruction for the wet and dry line, bed friction, a little soaking in. 4.2 s takes about 11 s on one GPU.
+- Send the wave in as an incoming characteristic at the sea side, uneven along the shore.
+- Prints fade by moving sand down the slope of the bed wherever the water is fast (Exner). Print relief went from 1.33 to 0.70 mm in one wave.
+- Carry foam and texture coordinates with the flow. Blend into the still sea over 30 cm or more, or the seam shows as a green strip.
+
+### Mist off a breaking wave (`mistsim.py`)
+- Take the lip from the wave surface, throw more from high and broken stretches, then let drag, settling, eddies and the one beach wind carry the drops. Total drop area sets how thick it looks: about 0.75 m2 along 17 m reads as light spray at 0.6 mm drops.
+
+### Robots
+- Dive (`divesim.py`): run in on the walking policy, then search the timing and joint pushes for the dive.
+- Rally on bumpy sand (`rallysim.py`): the best single hit is often a dead end. Keep several different good hits per ball, prefer high ones that give the next player time, and back up when nobody can answer. A height-field floor is roughly 30 times slower to search than a flat one.
+- Real string hardly stretches. Print the largest cord stretch and reject a net run over about 2 %.
+- Check floating bodies against Archimedes, and take the weight from the robot model. The first swim ring run used 0.50 kg for a robot that weighs 0.74 kg.
+
+### Running jobs on Windows
+- Register one-off tasks with a start time already past (`/ST 00:00`), then run them by hand. With a time later in the day they all fire then.
+- One path-traced render at a time per 32 GB card, unless you have measured that two fit.
+- Write files another job reads under a temporary name, then rename.
